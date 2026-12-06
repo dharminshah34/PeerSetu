@@ -14,10 +14,16 @@ const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operat
 const state = {
   user: null,
   profile: null,
+  view: 'feed',          // 'feed' | 'profile'
+  profileUserId: null,   // whose LinkedIn-style profile is open
+  profileTab: 'posts',   // 'posts' | 'notes' | 'upvoted'
+  editingPostId: null,
   tab: 'Technical',
   tag: 'All',
   authMode: 'signin',
   posts: [],
+  profilesMap: {},
+  experiences: [],
   techUsedThisWeek: 0
 };
 
@@ -25,7 +31,8 @@ function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 3200);
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 3400);
 }
 
 function esc(str) {
@@ -34,6 +41,12 @@ function esc(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function initialsFrom(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (name.slice(0, 2) || 'PS').toUpperCase();
 }
 
 function timeAgo(iso) {
@@ -53,6 +66,11 @@ function weekStartISO() {
   return monday.toISOString();
 }
 
+function verifiedBadgeHTML(domain) {
+  if (!domain) return '';
+  return `<span class="verified-badge" title="Verified domain: ${esc(domain)}">✓ ${esc(domain)}</span>`;
+}
+
 async function syncUser(session) {
   state.user = session?.user ?? null;
   state.profile = null;
@@ -68,8 +86,8 @@ function updateAuthUI() {
   const btn = document.getElementById('btn-auth');
   if (state.user) {
     const name = state.profile?.full_name || state.user.email;
-    pill.textContent = name;
-    pill.style.display = 'block';
+    pill.textContent = `👤 ${name}`;
+    pill.style.display = 'inline-block';
     btn.textContent = 'Sign Out';
   } else {
     pill.style.display = 'none';
@@ -78,27 +96,41 @@ function updateAuthUI() {
 }
 
 async function loadData() {
-  const { data, error } = await supabase
-    .from('posts')
-    .select(`
-      id, author_id, feed, tag, title, body, moved_from_tech, created_at,
-      author:profiles!posts_author_id_fkey(full_name, headline, avatar_initials),
-      post_upvotes(user_id),
-      fluff_flags(user_id),
-      community_notes(
-        id, body, created_at,
-        author:profiles!community_notes_author_id_fkey(full_name),
-        note_votes(user_id)
-      )
-    `)
-    .order('created_at', { ascending: false });
+  const [postsRes, profilesRes, expRes] = await Promise.all([
+    supabase
+      .from('posts')
+      .select(`
+        id, author_id, feed, tag, title, body, moved_from_tech, created_at,
+        author:profiles!posts_author_id_fkey(id, full_name, headline, avatar_initials, verified_domain),
+        post_upvotes(user_id),
+        fluff_flags(user_id),
+        community_notes(
+          id, body, author_id, created_at,
+          author:profiles!community_notes_author_id_fkey(id, full_name, verified_domain),
+          note_votes(user_id)
+        ),
+        post_replies(
+          id, body, author_id, created_at,
+          author:profiles!post_replies_author_id_fkey(id, full_name, verified_domain)
+        )
+      `)
+      .order('created_at', { ascending: false }),
+    supabase.from('profiles').select('*'),
+    supabase.from('profile_experiences').select('*').order('created_at', { ascending: false })
+  ]);
 
-  if (error) {
-    toast('Database error: ' + error.message);
+  if (postsRes.error) {
+    toast('Database error: ' + postsRes.error.message);
     return;
   }
 
-  state.posts = data || [];
+  state.posts = postsRes.data || [];
+  state.profilesMap = Object.fromEntries((profilesRes.data || []).map(p => [p.id, p]));
+  if (state.user && state.profilesMap[state.user.id]) {
+    state.profile = state.profilesMap[state.user.id];
+    updateAuthUI();
+  }
+  state.experiences = expRes.data || [];
 
   if (state.user) {
     const monday = weekStartISO();
@@ -112,7 +144,21 @@ async function loadData() {
   render();
 }
 
+function setView(view, targetUserId = null) {
+  state.view = view;
+  if (targetUserId) state.profileUserId = targetUserId;
+  document.getElementById('feed-view').style.display = view === 'feed' ? 'grid' : 'none';
+  document.getElementById('profile-view').style.display = view === 'profile' ? 'block' : 'none';
+  document.getElementById('feed-tabs').style.display = view === 'feed' ? 'flex' : 'none';
+  render();
+}
+
 function render() {
+  if (state.view === 'profile') {
+    renderProfilePage();
+    return;
+  }
+
   ['Technical', 'Jobs', 'General'].forEach(t => {
     document.getElementById(`cnt-${t}`).textContent = state.posts.filter(p => p.feed === t).length;
   });
@@ -148,16 +194,21 @@ function render() {
     const upvotes = p.post_upvotes || [];
     const flags = p.fluff_flags || [];
     const notes = p.community_notes || [];
+    const replies = (p.post_replies || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     const upOn = uid && upvotes.some(v => v.user_id === uid);
     const flagOn = uid && flags.some(f => f.user_id === uid);
+    const isOwner = uid && p.author_id === uid;
 
     return `
       <article class="post">
         <div class="post-top">
-          <div class="author">
+          <div class="author" data-action="open-profile" data-uid="${p.author_id}">
             <div class="avatar">${esc(p.author?.avatar_initials || 'PS')}</div>
             <div>
-              <div class="author-name">${esc(p.author?.full_name || 'Peer Member')}</div>
+              <div class="author-name">
+                <span>${esc(p.author?.full_name || 'Peer Member')}</span>
+                ${verifiedBadgeHTML(p.author?.verified_domain)}
+              </div>
               <div class="author-meta">${esc(p.author?.headline || 'Member')} • ${timeAgo(p.created_at)}</div>
             </div>
           </div>
@@ -168,35 +219,202 @@ function render() {
         </div>
         <h3>${esc(p.title)}</h3>
         <p>${esc(p.body)}</p>
+
         ${notes.map(n => {
           const votes = n.note_votes || [];
           const voted = uid && votes.some(v => v.user_id === uid);
+          const canDelNote = uid && n.author_id === uid;
           return `
             <div class="note">
-              <div class="note-hdr">★ Community Note • ${esc(n.author?.full_name || 'Peer Reviewer')}</div>
+              <div class="note-hdr">
+                <span>★ Community Note • ${esc(n.author?.full_name || 'Peer Reviewer')} ${verifiedBadgeHTML(n.author?.verified_domain)}</span>
+                ${canDelNote ? `<button class="link-del" data-action="del-note" data-id="${n.id}">Delete</button>` : ''}
+              </div>
               <div>${esc(n.body)}</div>
               <button class="note-btn" data-action="help-note" data-id="${n.id}" ${voted ? 'disabled' : ''}>
                 ${voted ? '✓ Helpful' : 'Mark Helpful'} (${votes.length})
               </button>
             </div>`;
         }).join('')}
+
+        ${replies.length ? `
+          <div class="replies-box">
+            ${replies.map(r => `
+              <div class="reply-item">
+                <div class="reply-hdr">
+                  <span><strong>${esc(r.author?.full_name || 'Peer')}</strong> ${verifiedBadgeHTML(r.author?.verified_domain)} • ${timeAgo(r.created_at)}</span>
+                  ${uid && r.author_id === uid ? `<button class="link-del" data-action="del-reply" data-id="${r.id}">Delete</button>` : ''}
+                </div>
+                <div>${esc(r.body)}</div>
+              </div>`).join('')}
+          </div>` : ''}
+
         <div class="actions">
           <button class="act ${upOn ? 'on' : ''}" data-action="upvote" data-id="${p.id}">▲ ${upvotes.length}</button>
+          <button class="act" data-action="toggle-reply" data-id="${p.id}">💬 Reply (${replies.length})</button>
           ${p.feed === 'Technical' ? `
-            <button class="act" data-action="toggle-note" data-id="${p.id}">+ Add Community Note</button>
+            <button class="act" data-action="toggle-note" data-id="${p.id}">+ Community Note</button>
             <button class="act fluff ${flagOn ? 'on' : ''}" data-action="flag-fluff" data-id="${p.id}">
               ⚑ ${flagOn ? 'Flagged' : 'Flag as Fluff'} (${flags.length}/3)
             </button>` : ''}
+          ${isOwner ? `
+            <button class="act" data-action="edit-post" data-id="${p.id}">Edit</button>
+            <button class="act" data-action="del-post" data-id="${p.id}">Delete</button>` : ''}
         </div>
+
+        <div class="composer" id="cmp-reply-${p.id}">
+          <textarea id="ri-${p.id}" rows="2" placeholder="Write a thoughtful reply or follow-up question..."></textarea>
+          <div style="text-align:right;"><button class="btn btn-sm" data-action="save-reply" data-id="${p.id}">Post Reply</button></div>
+        </div>
+
         ${p.feed === 'Technical' ? `
-          <div class="composer" id="cmp-${p.id}">
+          <div class="composer" id="cmp-note-${p.id}">
             <textarea id="ni-${p.id}" rows="2" placeholder="Add verified context, data, or a correction..."></textarea>
-            <div style="text-align:right;">
-              <button class="btn" data-action="save-note" data-id="${p.id}">Attach Note</button>
-            </div>
+            <div style="text-align:right;"><button class="btn btn-sm" data-action="save-note" data-id="${p.id}">Attach Note</button></div>
           </div>` : ''}
       </article>`;
   }).join('');
+}
+
+function renderProfilePage() {
+  const targetId = state.profileUserId || state.user?.id;
+  const prof = state.profilesMap[targetId];
+  const container = document.getElementById('profile-content');
+
+  if (!prof) {
+    container.innerHTML = `<div class="sec-card muted-center">Sign in or select a member to view a profile.</div>`;
+    return;
+  }
+
+  const isSelf = state.user && state.user.id === prof.id;
+  const userPosts = state.posts.filter(p => p.author_id === prof.id);
+  const userNotes = state.posts.flatMap(p =>
+    (p.community_notes || [])
+      .filter(n => n.author_id === prof.id)
+      .map(n => ({ ...n, postTitle: p.title, postFeed: p.feed }))
+  );
+  const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id));
+  const exps = state.experiences.filter(e => e.profile_id === prof.id);
+
+  let activityHTML = '';
+  if (state.profileTab === 'posts') {
+    activityHTML = userPosts.length
+      ? userPosts.map(p => `
+          <div class="exp-item">
+            <div class="exp-period">${esc(p.feed)} • ${esc(p.tag)} • ${timeAgo(p.created_at)}</div>
+            <div class="exp-role">${esc(p.title)}</div>
+            <div class="exp-sum">${esc(p.body)}</div>
+          </div>`).join('')
+      : `<div class="muted-sm">No posts published yet.</div>`;
+  } else if (state.profileTab === 'notes') {
+    activityHTML = userNotes.length
+      ? userNotes.map(n => `
+          <div class="exp-item">
+            <div class="exp-period">On "${esc(n.postTitle)}" (${esc(n.postFeed)}) • ${timeAgo(n.created_at)}</div>
+            <div class="exp-sum">${esc(n.body)}</div>
+          </div>`).join('')
+      : `<div class="muted-sm">No community notes attached yet.</div>`;
+  } else {
+    activityHTML = upvotedPosts.length
+      ? upvotedPosts.map(p => `
+          <div class="exp-item">
+            <div class="exp-period">${esc(p.feed)} • ${esc(p.author?.full_name || 'Peer')}</div>
+            <div class="exp-role">${esc(p.title)}</div>
+          </div>`).join('')
+      : `<div class="muted-sm">No upvoted posts yet.</div>`;
+  }
+
+  container.innerHTML = `
+    <div class="profile-card">
+      <div class="profile-banner"></div>
+      <div class="profile-body">
+        <div class="profile-header-row">
+          <div class="profile-avatar-lg">${esc(prof.avatar_initials || initialsFrom(prof.full_name))}</div>
+          <div class="profile-cta-row">
+            ${isSelf ? `
+              <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
+              <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : ''}
+          </div>
+        </div>
+        <div class="profile-name">
+          <span>${esc(prof.full_name)}</span>
+          ${verifiedBadgeHTML(prof.verified_domain)}
+        </div>
+        <div class="profile-headline">${esc(prof.headline || 'PeerSetu Member')}</div>
+        <div class="profile-meta">
+          ${prof.location ? `<span>📍 ${esc(prof.location)}</span>` : ''}
+          ${prof.credentials ? `<span>🎓 ${esc(prof.credentials)}</span>` : ''}
+          <span>📝 ${userPosts.length} Posts • ★ ${userNotes.length} Notes</span>
+        </div>
+        ${prof.about ? `<div class="profile-about">${esc(prof.about)}</div>` : ''}
+      </div>
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-hdr">
+        <h3>Experience & Roles</h3>
+        ${isSelf ? `<button class="btn-ghost btn-sm" id="btn-open-exp">+ Add Role</button>` : ''}
+      </div>
+      ${exps.length ? exps.map(e => `
+        <div class="exp-item">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div class="exp-role">${esc(e.role_title)}</div>
+              <div class="exp-org">${esc(e.organization)}</div>
+              <div class="exp-period">${esc(e.period)}</div>
+            </div>
+            ${isSelf ? `<button class="link-del" data-action="del-exp" data-id="${e.id}">Remove</button>` : ''}
+          </div>
+          ${e.summary ? `<div class="exp-sum">${esc(e.summary)}</div>` : ''}
+        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your current and past roles to build out your peer profile.' : 'No experience entries added yet.'}</div>`}
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-hdr"><h3>Activity</h3></div>
+      <div class="subtabs">
+        <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
+        <button class="subtab ${state.profileTab === 'notes' ? 'active' : ''}" data-ptab="notes">Community Notes (${userNotes.length})</button>
+        <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Upvoted (${upvotedPosts.length})</button>
+      </div>
+      <div>${activityHTML}</div>
+    </div>
+  `;
+
+  if (isSelf) {
+    document.getElementById('btn-open-edit-profile').onclick = () => {
+      document.getElementById('ed-name').value = prof.full_name || '';
+      document.getElementById('ed-headline').value = prof.headline || '';
+      document.getElementById('ed-location').value = prof.location || '';
+      document.getElementById('ed-credentials').value = prof.credentials || '';
+      document.getElementById('ed-about').value = prof.about || '';
+      document.getElementById('profile-edit-modal').classList.add('open');
+    };
+    document.getElementById('btn-open-exp').onclick = () => {
+      document.getElementById('exp-title').value = '';
+      document.getElementById('exp-org').value = '';
+      document.getElementById('exp-period').value = '';
+      document.getElementById('exp-summary').value = '';
+      document.getElementById('exp-modal').classList.add('open');
+    };
+    document.getElementById('btn-open-verify').onclick = () => {
+      document.getElementById('ver-email').value = prof.verified_work_email || '';
+      document.getElementById('ver-code').value = '';
+      document.getElementById('ver-code-hint').style.display = 'none';
+      document.getElementById('verify-modal').classList.add('open');
+    };
+  }
+
+  container.querySelectorAll('.subtab').forEach(btn => {
+    btn.onclick = () => { state.profileTab = btn.dataset.ptab; renderProfilePage(); };
+  });
+
+  container.querySelectorAll('[data-action="del-exp"]').forEach(btn => {
+    btn.onclick = async () => {
+      await supabase.from('profile_experiences').delete().eq('id', btn.dataset.id);
+      toast('Role removed.');
+      await loadData();
+    };
+  });
 }
 
 function requireAuth() {
@@ -212,6 +430,24 @@ function openAuthModal(mode = 'signin') {
   document.getElementById('signup-fields').style.display = mode === 'signup' ? 'block' : 'none';
   document.getElementById('auth-title').textContent = mode === 'signup' ? 'Join PeerSetu' : 'Sign in to PeerSetu';
   document.getElementById('auth-modal').classList.add('open');
+}
+
+function openPostModal(editPost = null) {
+  state.editingPostId = editPost ? editPost.id : null;
+  document.getElementById('post-modal-title').textContent = editPost ? 'Edit Post' : 'Create a Post';
+  document.getElementById('btn-publish').textContent = editPost ? 'Save Changes' : 'Publish';
+  document.getElementById('post-feed-group').style.display = editPost ? 'none' : 'block';
+
+  if (editPost) {
+    document.getElementById('in-tag').value = editPost.tag;
+    document.getElementById('in-title').value = editPost.title;
+    document.getElementById('in-body').value = editPost.body;
+  } else {
+    document.getElementById('in-feed').value = state.tab;
+    document.getElementById('in-title').value = '';
+    document.getElementById('in-body').value = '';
+  }
+  document.getElementById('post-modal').classList.add('open');
 }
 
 async function handleAuthSubmit() {
@@ -245,9 +481,8 @@ async function handleAuthSubmit() {
   }
 }
 
-async function publishPost() {
+async function publishOrUpdatePost() {
   if (!requireAuth()) return;
-  const feed = document.getElementById('in-feed').value;
   const tag = document.getElementById('in-tag').value;
   const title = document.getElementById('in-title').value.trim();
   const body = document.getElementById('in-body').value.trim();
@@ -255,6 +490,22 @@ async function publishPost() {
 
   const btn = document.getElementById('btn-publish');
   btn.disabled = true;
+
+  if (state.editingPostId) {
+    const { error } = await supabase
+      .from('posts')
+      .update({ tag, title, body })
+      .eq('id', state.editingPostId)
+      .eq('author_id', state.user.id);
+    btn.disabled = false;
+    if (error) return toast(error.message);
+    document.getElementById('post-modal').classList.remove('open');
+    toast('Post updated.');
+    await loadData();
+    return;
+  }
+
+  const feed = document.getElementById('in-feed').value;
   const { error } = await supabase.from('posts').insert({
     author_id: state.user.id,
     feed,
@@ -263,23 +514,29 @@ async function publishPost() {
     body
   });
   btn.disabled = false;
-
   if (error) return toast(error.message);
 
-  document.getElementById('in-title').value = '';
-  document.getElementById('in-body').value = '';
   document.getElementById('post-modal').classList.remove('open');
   state.tab = feed;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === feed));
+  setView('feed');
   toast(`Published to ${feed}`);
   await loadData();
 }
 
-// Event Listeners
+// Header & Navigation Events
 document.getElementById('brand-home').onclick = () => {
   state.tab = 'Technical';
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'Technical'));
-  render();
+  setView('feed');
+};
+
+document.getElementById('btn-back-feed').onclick = () => setView('feed');
+
+document.getElementById('user-pill').onclick = () => {
+  if (!state.user) return;
+  state.profileTab = 'posts';
+  setView('profile', state.user.id);
 };
 
 document.querySelectorAll('.tab').forEach(btn => {
@@ -287,7 +544,7 @@ document.querySelectorAll('.tab').forEach(btn => {
     state.tab = btn.dataset.tab;
     document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    render();
+    setView('feed');
   };
 });
 
@@ -301,6 +558,7 @@ document.getElementById('tags').onclick = e => {
 document.getElementById('btn-auth').onclick = async () => {
   if (state.user) {
     await supabase.auth.signOut();
+    setView('feed');
     toast('Signed out.');
   } else {
     openAuthModal('signin');
@@ -316,13 +574,82 @@ document.getElementById('btn-submit-auth').onclick = handleAuthSubmit;
 
 document.getElementById('btn-new-post').onclick = () => {
   if (!requireAuth()) return;
-  document.getElementById('in-feed').value = state.tab;
-  document.getElementById('post-modal').classList.add('open');
+  openPostModal(null);
 };
 document.getElementById('btn-close-post').onclick = () => document.getElementById('post-modal').classList.remove('open');
-document.getElementById('btn-publish').onclick = publishPost;
+document.getElementById('btn-publish').onclick = publishOrUpdatePost;
 
+// Profile Edit, Experience & Domain Verification Events
+document.getElementById('btn-close-profile-edit').onclick = () => document.getElementById('profile-edit-modal').classList.remove('open');
+document.getElementById('btn-save-profile').onclick = async () => {
+  if (!requireAuth()) return;
+  const full_name = document.getElementById('ed-name').value.trim();
+  if (!full_name) return toast('Name cannot be empty.');
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      full_name,
+      avatar_initials: initialsFrom(full_name),
+      headline: document.getElementById('ed-headline').value.trim(),
+      location: document.getElementById('ed-location').value.trim(),
+      credentials: document.getElementById('ed-credentials').value.trim(),
+      about: document.getElementById('ed-about').value.trim()
+    })
+    .eq('id', state.user.id);
+  if (error) return toast(error.message);
+  document.getElementById('profile-edit-modal').classList.remove('open');
+  toast('Profile saved.');
+  await loadData();
+};
+
+document.getElementById('btn-close-exp').onclick = () => document.getElementById('exp-modal').classList.remove('open');
+document.getElementById('btn-save-exp').onclick = async () => {
+  if (!requireAuth()) return;
+  const role_title = document.getElementById('exp-title').value.trim();
+  const organization = document.getElementById('exp-org').value.trim();
+  const period = document.getElementById('exp-period').value.trim();
+  const summary = document.getElementById('exp-summary').value.trim();
+  if (!role_title || !organization || !period) return toast('Enter role, organization, and period.');
+  const { error } = await supabase
+    .from('profile_experiences')
+    .insert({ profile_id: state.user.id, role_title, organization, period, summary });
+  if (error) return toast(error.message);
+  document.getElementById('exp-modal').classList.remove('open');
+  toast('Experience added.');
+  await loadData();
+};
+
+document.getElementById('btn-close-verify').onclick = () => document.getElementById('verify-modal').classList.remove('open');
+document.getElementById('btn-send-code').onclick = async () => {
+  if (!requireAuth()) return;
+  const email = document.getElementById('ver-email').value.trim();
+  if (!email.includes('@')) return toast('Enter a valid work email.');
+  const { data, error } = await supabase.rpc('request_work_verification', { p_work_email: email });
+  if (error) return toast(error.message);
+  const hint = document.getElementById('ver-code-hint');
+  hint.textContent = `Verification code generated: ${data} (enter below within 20 minutes)`;
+  hint.style.display = 'block';
+  document.getElementById('ver-code').value = data;
+};
+document.getElementById('btn-confirm-code').onclick = async () => {
+  if (!requireAuth()) return;
+  const code = document.getElementById('ver-code').value.trim();
+  const { data: domain, error } = await supabase.rpc('confirm_work_verification', { p_code: code });
+  if (error) return toast(error.message);
+  document.getElementById('verify-modal').classList.remove('open');
+  toast(`Domain @${domain} verified!`);
+  await loadData();
+};
+
+// Feed Post Actions (Upvotes, Fluff Flags, Notes, Replies, Edit/Delete)
 document.getElementById('posts').onclick = async e => {
+  const profileTrigger = e.target.closest('[data-action="open-profile"]');
+  if (profileTrigger) {
+    state.profileTab = 'posts';
+    setView('profile', profileTrigger.dataset.uid);
+    return;
+  }
+
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
   const action = btn.dataset.action;
@@ -330,11 +657,47 @@ document.getElementById('posts').onclick = async e => {
 
   if (action === 'toggle-note') {
     if (!requireAuth()) return;
-    document.getElementById(`cmp-${id}`)?.classList.toggle('open');
+    document.getElementById(`cmp-note-${id}`)?.classList.toggle('open');
+    return;
+  }
+
+  if (action === 'toggle-reply') {
+    if (!requireAuth()) return;
+    document.getElementById(`cmp-reply-${id}`)?.classList.toggle('open');
     return;
   }
 
   if (!requireAuth()) return;
+
+  if (action === 'edit-post') {
+    const post = state.posts.find(p => p.id === id);
+    if (post) openPostModal(post);
+    return;
+  }
+
+  if (action === 'del-post') {
+    const { error } = await supabase.from('posts').delete().eq('id', id).eq('author_id', state.user.id);
+    if (error) return toast(error.message);
+    toast('Post deleted.');
+    await loadData();
+    return;
+  }
+
+  if (action === 'del-note') {
+    const { error } = await supabase.from('community_notes').delete().eq('id', id).eq('author_id', state.user.id);
+    if (error) return toast(error.message);
+    toast('Note deleted.');
+    await loadData();
+    return;
+  }
+
+  if (action === 'del-reply') {
+    const { error } = await supabase.from('post_replies').delete().eq('id', id).eq('author_id', state.user.id);
+    if (error) return toast(error.message);
+    toast('Reply deleted.');
+    await loadData();
+    return;
+  }
 
   if (action === 'upvote') {
     const post = state.posts.find(p => p.id === id);
@@ -360,6 +723,15 @@ document.getElementById('posts').onclick = async e => {
     const { error } = await supabase.from('community_notes').insert({ post_id: id, author_id: state.user.id, body });
     if (error) return toast(error.message);
     toast('Community Note attached.');
+    await loadData();
+  }
+
+  if (action === 'save-reply') {
+    const body = document.getElementById(`ri-${id}`).value.trim();
+    if (!body) return toast('Write a reply first.');
+    const { error } = await supabase.from('post_replies').insert({ post_id: id, author_id: state.user.id, body });
+    if (error) return toast(error.message);
+    toast('Reply posted.');
     await loadData();
   }
 
