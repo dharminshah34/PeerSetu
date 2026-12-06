@@ -115,3 +115,8 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--b
 .auth-tab.active { background: #fff; color: var(--blue); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
 .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 9px; font-size: 0.86rem; font-weight: 600; opacity: 0; transition: 0.2s; pointer-events: none; z-index: 200; }
 .toast.show { opacity: 1; }
+.cv-list { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.cv-item { border: 1px solid var(--border); background: var(--subtle); border-radius: 10px; padding: 12px; }
+.cv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+@media (max-width: 540px) { .cv-grid { grid-template-columns: 1fr; } }
+.cv-item-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.76rem; font-weight: 700; color: var(--muted); }
