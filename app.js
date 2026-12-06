@@ -20,3 +20,932 @@ const state = {
   view: 'feed',          // 'feed' | 'profile'
   profileUserId: null,   // whose LinkedIn-style profile is open
   profileTab: 'posts',   // 'posts' | 'notes' | 'upvoted'
+  editingPostId: null,
+  tab: 'Technical',
+  tag: 'All',
+  authMode: 'signin',
+  posts: [],
+  profilesMap: {},
+  experiences: [],
+  techUsedThisWeek: 0
+};
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 3400);
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function initialsFrom(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (name.slice(0, 2) || 'PS').toUpperCase();
+}
+
+function timeAgo(iso) {
+  const mins = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function weekStartISO() {
+  const d = new Date();
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  const monday = new Date(d.setDate(diff));
+  monday.setHours(0, 0, 0, 0);
+  return monday.toISOString();
+}
+
+function verifiedBadgeHTML(domain) {
+  if (!domain) return '';
+  return `<span class="verified-badge" title="Verified domain: ${esc(domain)}">✓ ${esc(domain)}</span>`;
+}
+
+async function syncUser(session) {
+  state.user = session?.user ?? null;
+  state.profile = null;
+  if (state.user) {
+    const { data } = await supabase.from('profiles').select('*').eq('id', state.user.id).single();
+    state.profile = data;
+  }
+  updateAuthUI();
+}
+
+function updateAuthUI() {
+  const pill = document.getElementById('user-pill');
+  const btn = document.getElementById('btn-auth');
+  if (state.user) {
+    const name = state.profile?.full_name || state.user.email;
+    pill.textContent = `👤 ${name}`;
+    pill.style.display = 'inline-block';
+    btn.textContent = 'Sign Out';
+  } else {
+    pill.style.display = 'none';
+    btn.textContent = 'Sign In';
+  }
+}
+
+async function loadData() {
+  const [postsRes, profilesRes, expRes] = await Promise.all([
+    supabase
+      .from('posts')
+      .select(`
+        id, author_id, feed, tag, title, body, moved_from_tech, created_at,
+        author:profiles!posts_author_id_fkey(id, full_name, headline, avatar_initials, verified_domain),
+        post_upvotes(user_id),
+        fluff_flags(user_id),
+        community_notes(
+          id, body, author_id, created_at,
+          author:profiles!community_notes_author_id_fkey(id, full_name, verified_domain),
+          note_votes(user_id)
+        ),
+        post_replies(
+          id, body, author_id, created_at,
+          author:profiles!post_replies_author_id_fkey(id, full_name, verified_domain)
+        )
+      `)
+      .order('created_at', { ascending: false }),
+    supabase.from('profiles').select('*'),
+    supabase.from('profile_experiences').select('*').order('created_at', { ascending: false })
+  ]);
+
+  if (postsRes.error) {
+    toast('Database error: ' + postsRes.error.message);
+    return;
+  }
+
+  state.posts = postsRes.data || [];
+  state.profilesMap = Object.fromEntries((profilesRes.data || []).map(p => [p.id, p]));
+  if (state.user && state.profilesMap[state.user.id]) {
+    state.profile = state.profilesMap[state.user.id];
+    updateAuthUI();
+  }
+  state.experiences = expRes.data || [];
+
+  if (state.user) {
+    const monday = weekStartISO();
+    state.techUsedThisWeek = state.posts.filter(
+      p => p.author_id === state.user.id && (p.feed === 'Technical' || p.moved_from_tech) && p.created_at >= monday
+    ).length;
+  } else {
+    state.techUsedThisWeek = 0;
+  }
+
+  render();
+}
+
+function setView(view, targetUserId = null) {
+  state.view = view;
+  if (targetUserId) state.profileUserId = targetUserId;
+  document.getElementById('feed-view').style.display = view === 'feed' ? 'grid' : 'none';
+  document.getElementById('profile-view').style.display = view === 'profile' ? 'block' : 'none';
+  document.getElementById('feed-tabs').style.display = view === 'feed' ? 'flex' : 'none';
+  render();
+}
+
+function render() {
+  if (state.view === 'profile') {
+    renderProfilePage();
+    return;
+  }
+
+  ['Technical', 'Jobs', 'General'].forEach(t => {
+    document.getElementById(`cnt-${t}`).textContent = state.posts.filter(p => p.feed === t).length;
+  });
+
+  document.getElementById('feed-title').textContent = `${state.tab} Feed`;
+  document.getElementById('feed-sub').textContent = DESC[state.tab];
+
+  document.getElementById('q-used').textContent = state.techUsedThisWeek;
+  const bar = document.getElementById('q-bar');
+  bar.style.width = `${Math.min(100, (state.techUsedThisWeek / 2) * 100)}%`;
+  bar.classList.toggle('full', state.techUsedThisWeek >= 2);
+  document.getElementById('q-note').textContent = state.user
+    ? 'Capped at 2 Technical posts/week to reward depth. Jobs & General remain unlimited.'
+    : 'Sign in to track your weekly Technical post allowance. Jobs & General remain unlimited.';
+
+  document.getElementById('tags').innerHTML = TAGS.map(g => {
+    const count = state.posts.filter(p => p.feed === state.tab && (g === 'All' || p.tag === g)).length;
+    return `<button class="tag-btn ${state.tag === g ? 'active' : ''}" data-tag="${esc(g)}">
+      <span>${esc(g)}</span><span>${count}</span>
+    </button>`;
+  }).join('');
+
+  const list = state.posts.filter(p => p.feed === state.tab && (state.tag === 'All' || p.tag === state.tag));
+  const container = document.getElementById('posts');
+
+  if (!list.length) {
+    container.innerHTML = `<div class="card muted-center">No posts in <strong>${esc(state.tab)}</strong> yet. Click <strong>+ New Post</strong> to publish the first one!</div>`;
+    return;
+  }
+
+  const uid = state.user?.id;
+  container.innerHTML = list.map(p => {
+    const upvotes = p.post_upvotes || [];
+    const flags = p.fluff_flags || [];
+    const notes = p.community_notes || [];
+    const replies = (p.post_replies || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    const upOn = uid && upvotes.some(v => v.user_id === uid);
+    const flagOn = uid && flags.some(f => f.user_id === uid);
+    const isOwner = uid && p.author_id === uid;
+
+    return `
+      <article class="post">
+        <div class="post-top">
+          <div class="author" data-action="open-profile" data-uid="${p.author_id}">
+            <div class="avatar">${esc(p.author?.avatar_initials || 'PS')}</div>
+            <div>
+              <div class="author-name">
+                <span>${esc(p.author?.full_name || 'Peer Member')}</span>
+                ${verifiedBadgeHTML(p.author?.verified_domain)}
+              </div>
+              <div class="author-meta">${esc(p.author?.headline || 'Member')} • ${timeAgo(p.created_at)}</div>
+            </div>
+          </div>
+          <div class="pills">
+            ${p.moved_from_tech ? '<span class="pill moved">Moved from Technical</span>' : ''}
+            <span class="pill">${esc(p.tag)}</span>
+          </div>
+        </div>
+        <h3>${esc(p.title)}</h3>
+        <p>${esc(p.body)}</p>
+
+        ${notes.map(n => {
+          const votes = n.note_votes || [];
+          const voted = uid && votes.some(v => v.user_id === uid);
+          const canDelNote = uid && n.author_id === uid;
+          return `
+            <div class="note">
+              <div class="note-hdr">
+                <span>★ Community Note • ${esc(n.author?.full_name || 'Peer Reviewer')} ${verifiedBadgeHTML(n.author?.verified_domain)}</span>
+                ${canDelNote ? `<button class="link-del" data-action="del-note" data-id="${n.id}">Delete</button>` : ''}
+              </div>
+              <div>${esc(n.body)}</div>
+              <button class="note-btn" data-action="help-note" data-id="${n.id}" ${voted ? 'disabled' : ''}>
+                ${voted ? '✓ Helpful' : 'Mark Helpful'} (${votes.length})
+              </button>
+            </div>`;
+        }).join('')}
+
+        ${replies.length ? `
+          <div class="replies-box">
+            ${replies.map(r => `
+              <div class="reply-item">
+                <div class="reply-hdr">
+                  <span><strong>${esc(r.author?.full_name || 'Peer')}</strong> ${verifiedBadgeHTML(r.author?.verified_domain)} • ${timeAgo(r.created_at)}</span>
+                  ${uid && r.author_id === uid ? `<button class="link-del" data-action="del-reply" data-id="${r.id}">Delete</button>` : ''}
+                </div>
+                <div>${esc(r.body)}</div>
+              </div>`).join('')}
+          </div>` : ''}
+
+        <div class="actions">
+          <button class="act ${upOn ? 'on' : ''}" data-action="upvote" data-id="${p.id}">▲ ${upvotes.length}</button>
+          <button class="act" data-action="toggle-reply" data-id="${p.id}">💬 Reply (${replies.length})</button>
+          ${p.feed === 'Technical' ? `
+            <button class="act" data-action="toggle-note" data-id="${p.id}">+ Community Note</button>
+            <button class="act fluff ${flagOn ? 'on' : ''}" data-action="flag-fluff" data-id="${p.id}">
+              ⚑ ${flagOn ? 'Flagged' : 'Flag as Fluff'} (${flags.length}/3)
+            </button>` : ''}
+          ${isOwner ? `
+            <button class="act" data-action="edit-post" data-id="${p.id}">Edit</button>
+            <button class="act" data-action="del-post" data-id="${p.id}">Delete</button>` : ''}
+        </div>
+
+        <div class="composer" id="cmp-reply-${p.id}">
+          <textarea id="ri-${p.id}" rows="2" placeholder="Write a thoughtful reply or follow-up question..."></textarea>
+          <div style="text-align:right;"><button class="btn btn-sm" data-action="save-reply" data-id="${p.id}">Post Reply</button></div>
+        </div>
+
+        ${p.feed === 'Technical' ? `
+          <div class="composer" id="cmp-note-${p.id}">
+            <textarea id="ni-${p.id}" rows="2" placeholder="Add verified context, data, or a correction..."></textarea>
+            <div style="text-align:right;"><button class="btn btn-sm" data-action="save-note" data-id="${p.id}">Attach Note</button></div>
+          </div>` : ''}
+      </article>`;
+  }).join('');
+}
+
+function renderProfilePage() {
+  const targetId = state.profileUserId || state.user?.id;
+  const prof = state.profilesMap[targetId];
+  const container = document.getElementById('profile-content');
+
+  if (!prof) {
+    container.innerHTML = `<div class="sec-card muted-center">Sign in or select a member to view a profile.</div>`;
+    return;
+  }
+
+  const isSelf = state.user && state.user.id === prof.id;
+  const userPosts = state.posts.filter(p => p.author_id === prof.id);
+  const userNotes = state.posts.flatMap(p =>
+    (p.community_notes || [])
+      .filter(n => n.author_id === prof.id)
+      .map(n => ({ ...n, postTitle: p.title, postFeed: p.feed }))
+  );
+  const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id));
+  const exps = state.experiences.filter(e => e.profile_id === prof.id);
+
+  let activityHTML = '';
+  if (state.profileTab === 'posts') {
+    activityHTML = userPosts.length
+      ? userPosts.map(p => `
+          <div class="exp-item">
+            <div class="exp-period">${esc(p.feed)} • ${esc(p.tag)} • ${timeAgo(p.created_at)}</div>
+            <div class="exp-role">${esc(p.title)}</div>
+            <div class="exp-sum">${esc(p.body)}</div>
+          </div>`).join('')
+      : `<div class="muted-sm">No posts published yet.</div>`;
+  } else if (state.profileTab === 'notes') {
+    activityHTML = userNotes.length
+      ? userNotes.map(n => `
+          <div class="exp-item">
+            <div class="exp-period">On "${esc(n.postTitle)}" (${esc(n.postFeed)}) • ${timeAgo(n.created_at)}</div>
+            <div class="exp-sum">${esc(n.body)}</div>
+          </div>`).join('')
+      : `<div class="muted-sm">No community notes attached yet.</div>`;
+  } else {
+    activityHTML = upvotedPosts.length
+      ? upvotedPosts.map(p => `
+          <div class="exp-item">
+            <div class="exp-period">${esc(p.feed)} • ${esc(p.author?.full_name || 'Peer')}</div>
+            <div class="exp-role">${esc(p.title)}</div>
+          </div>`).join('')
+      : `<div class="muted-sm">No upvoted posts yet.</div>`;
+  }
+
+  container.innerHTML = `
+    <div class="profile-card">
+      <div class="profile-banner"></div>
+      <div class="profile-body">
+        <div class="profile-header-row">
+          <div class="profile-avatar-lg">${esc(prof.avatar_initials || initialsFrom(prof.full_name))}</div>
+          <div class="profile-cta-row">
+            ${isSelf ? `
+              <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
+              <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : ''}
+          </div>
+        </div>
+        <div class="profile-name">
+          <span>${esc(prof.full_name)}</span>
+          ${verifiedBadgeHTML(prof.verified_domain)}
+        </div>
+        <div class="profile-headline">${esc(prof.headline || 'PeerSetu Member')}</div>
+        <div class="profile-meta">
+          ${prof.location ? `<span>📍 ${esc(prof.location)}</span>` : ''}
+          ${prof.credentials ? `<span>🎓 ${esc(prof.credentials)}</span>` : ''}
+          <span>📝 ${userPosts.length} Posts • ★ ${userNotes.length} Notes</span>
+        </div>
+        ${prof.about ? `<div class="profile-about">${esc(prof.about)}</div>` : ''}
+      </div>
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-hdr">
+        <h3>Experience & Roles</h3>
+        ${isSelf ? `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-ghost btn-sm" id="btn-open-cv">Upload CV (PDF)</button>
+            <button class="btn-ghost btn-sm" id="btn-open-exp">+ Add Role</button>
+          </div>` : ''}
+      </div>
+      ${exps.length ? exps.map(e => `
+        <div class="exp-item">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div class="exp-role">${esc(e.role_title)}</div>
+              <div class="exp-org">${esc(e.organization)}</div>
+              <div class="exp-period">${esc(e.period)}</div>
+            </div>
+            ${isSelf ? `<button class="link-del" data-action="del-exp" data-id="${e.id}">Remove</button>` : ''}
+          </div>
+          ${e.summary ? `<div class="exp-sum">${esc(e.summary)}</div>` : ''}
+        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your current and past roles or import from a PDF CV to build out your peer profile.' : 'No experience entries added yet.'}</div>`}
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-hdr"><h3>Activity</h3></div>
+      <div class="subtabs">
+        <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
+        <button class="subtab ${state.profileTab === 'notes' ? 'active' : ''}" data-ptab="notes">Community Notes (${userNotes.length})</button>
+        <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Upvoted (${upvotedPosts.length})</button>
+      </div>
+      <div>${activityHTML}</div>
+    </div>
+  `;
+
+  if (isSelf) {
+    document.getElementById('btn-open-edit-profile').onclick = () => {
+      document.getElementById('ed-name').value = prof.full_name || '';
+      document.getElementById('ed-headline').value = prof.headline || '';
+      document.getElementById('ed-location').value = prof.location || '';
+      document.getElementById('ed-credentials').value = prof.credentials || '';
+      document.getElementById('ed-about').value = prof.about || '';
+      document.getElementById('profile-edit-modal').classList.add('open');
+    };
+    document.getElementById('btn-open-exp').onclick = () => {
+      document.getElementById('exp-title').value = '';
+      document.getElementById('exp-org').value = '';
+      document.getElementById('exp-period').value = '';
+      document.getElementById('exp-summary').value = '';
+      document.getElementById('exp-modal').classList.add('open');
+    };
+    document.getElementById('btn-open-cv').onclick = () => {
+      document.getElementById('cv-file').value = '';
+      document.getElementById('cv-status').textContent = '';
+      document.getElementById('cv-parsed-list').innerHTML = '';
+      document.getElementById('btn-add-cv-row').style.display = 'none';
+      document.getElementById('btn-save-cv-exp').disabled = true;
+      document.getElementById('cv-modal').classList.add('open');
+    };
+    document.getElementById('btn-open-verify').onclick = () => {
+      document.getElementById('ver-email').value = prof.verified_work_email || '';
+      document.getElementById('ver-code').value = '';
+      document.getElementById('ver-code-hint').style.display = 'none';
+      document.getElementById('verify-modal').classList.add('open');
+    };
+  }
+
+  container.querySelectorAll('.subtab').forEach(btn => {
+    btn.onclick = () => { state.profileTab = btn.dataset.ptab; renderProfilePage(); };
+  });
+
+  container.querySelectorAll('[data-action="del-exp"]').forEach(btn => {
+    btn.onclick = async () => {
+      await supabase.from('profile_experiences').delete().eq('id', btn.dataset.id);
+      toast('Role removed.');
+      await loadData();
+    };
+  });
+}
+
+function requireAuth() {
+  if (state.user) return true;
+  openAuthModal('signin');
+  toast('Please sign in first.');
+  return false;
+}
+
+function openAuthModal(mode = 'signin') {
+  state.authMode = mode;
+  document.querySelectorAll('.auth-tab').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  document.getElementById('signup-fields').style.display = mode === 'signup' ? 'block' : 'none';
+  document.getElementById('auth-title').textContent = mode === 'signup' ? 'Join PeerSetu' : 'Sign in to PeerSetu';
+  document.getElementById('auth-modal').classList.add('open');
+}
+
+function openPostModal(editPost = null) {
+  state.editingPostId = editPost ? editPost.id : null;
+  document.getElementById('post-modal-title').textContent = editPost ? 'Edit Post' : 'Create a Post';
+  document.getElementById('btn-publish').textContent = editPost ? 'Save Changes' : 'Publish';
+  document.getElementById('post-feed-group').style.display = editPost ? 'none' : 'block';
+
+  if (editPost) {
+    document.getElementById('in-tag').value = editPost.tag;
+    document.getElementById('in-title').value = editPost.title;
+    document.getElementById('in-body').value = editPost.body;
+  } else {
+    document.getElementById('in-feed').value = state.tab;
+    document.getElementById('in-title').value = '';
+    document.getElementById('in-body').value = '';
+  }
+  document.getElementById('post-modal').classList.add('open');
+}
+
+async function handleAuthSubmit() {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-pass').value;
+  if (!email || password.length < 6) return toast('Enter a valid email and 6+ character password.');
+
+  const btn = document.getElementById('btn-submit-auth');
+  btn.disabled = true;
+
+  if (state.authMode === 'signup') {
+    const fullName = document.getElementById('auth-name').value.trim();
+    const headline = document.getElementById('auth-headline').value.trim() || 'Member • PeerSetu';
+    if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
+
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName, headline } }
+    });
+    btn.disabled = false;
+    if (error) return toast(error.message);
+    document.getElementById('auth-modal').classList.remove('open');
+    toast('Welcome to PeerSetu!');
+  } else {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+    if (error) return toast(error.message);
+    document.getElementById('auth-modal').classList.remove('open');
+    toast('Signed in.');
+  }
+}
+
+async function publishOrUpdatePost() {
+  if (!requireAuth()) return;
+  const tag = document.getElementById('in-tag').value;
+  const title = document.getElementById('in-title').value.trim();
+  const body = document.getElementById('in-body').value.trim();
+  if (!title || !body) return toast('Enter both headline and details.');
+
+  const btn = document.getElementById('btn-publish');
+  btn.disabled = true;
+
+  if (state.editingPostId) {
+    const { error } = await supabase
+      .from('posts')
+      .update({ tag, title, body })
+      .eq('id', state.editingPostId)
+      .eq('author_id', state.user.id);
+    btn.disabled = false;
+    if (error) return toast(error.message);
+    document.getElementById('post-modal').classList.remove('open');
+    toast('Post updated.');
+    await loadData();
+    return;
+  }
+
+  const feed = document.getElementById('in-feed').value;
+  const { error } = await supabase.from('posts').insert({
+    author_id: state.user.id,
+    feed,
+    tag,
+    title,
+    body
+  });
+  btn.disabled = false;
+  if (error) return toast(error.message);
+
+  document.getElementById('post-modal').classList.remove('open');
+  state.tab = feed;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === feed));
+  setView('feed');
+  toast(`Published to ${feed}`);
+  await loadData();
+}
+
+// --- CV (PDF) Experience Extractor ---
+async function extractTextFromPDF(file) {
+  const pdfjsLib = await import('https://esm.sh/pdfjs-dist@4.8.69/build/pdf.mjs');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://esm.sh/pdfjs-dist@4.8.69/build/pdf.worker.mjs';
+
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const lines = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const linesMap = new Map();
+    for (const item of content.items) {
+      if (!item.str || !item.str.trim()) continue;
+      const y = Math.round(item.transform[5] / 4) * 4;
+      if (!linesMap.has(y)) linesMap.set(y, []);
+      linesMap.get(y).push({ x: item.transform[4], str: item.str.trim() });
+    }
+    const pageLines = Array.from(linesMap.entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([, parts]) => parts.sort((a, b) => a.x - b.x).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    lines.push(...pageLines);
+  }
+  return lines;
+}
+
+function parseExperiencesFromLines(lines) {
+  const entries = [];
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(PERIOD_REGEX);
+    if (!match) continue;
+
+    const period = match[0].replace(/\s+/g, ' ').trim();
+    const prev1 = lines[i - 1] || '';
+    const prev2 = lines[i - 2] || '';
+    const next1 = lines[i + 1] || '';
+    const next2 = lines[i + 2] || '';
+
+    let role_title = '';
+    let organization = '';
+
+    if (ROLE_HINTS.test(prev1) && prev2 && !PERIOD_REGEX.test(prev2)) {
+      role_title = prev1.slice(0, 120);
+      organization = prev2.slice(0, 120);
+    } else if (ROLE_HINTS.test(prev2) && prev1 && !PERIOD_REGEX.test(prev1)) {
+      organization = prev1.slice(0, 120);
+      role_title = prev2.slice(0, 120);
+    } else if (ROLE_HINTS.test(next1)) {
+      organization = (prev1 && !PERIOD_REGEX.test(prev1) ? prev1 : lines[i].replace(period, '').trim()).slice(0, 120);
+      role_title = next1.slice(0, 120);
+    } else {
+      role_title = prev1.replace(period, '').trim().slice(0, 120);
+      organization = (prev2 && !PERIOD_REGEX.test(prev2) ? prev2 : next1).slice(0, 120);
+    }
+
+    const summary = [next1, next2]
+      .filter(l => l && l !== role_title && l !== organization && !PERIOD_REGEX.test(l))
+      .join(' ')
+      .slice(0, 260);
+
+    if (role_title || organization) {
+      entries.push({ organization, role_title, period, summary });
+    }
+  }
+
+  return entries.length ? entries : [{ organization: '', role_title: '', period: '', summary: '' }];
+}
+
+function collectCVRowsFromDOM() {
+  return Array.from(document.querySelectorAll('#cv-parsed-list .cv-item')).map(el => ({
+    organization: el.querySelector('.cv-org').value.trim(),
+    role_title: el.querySelector('.cv-role').value.trim(),
+    period: el.querySelector('.cv-period').value.trim(),
+    summary: el.querySelector('.cv-summary').value.trim()
+  }));
+}
+
+function renderParsedCVRows(rows) {
+  const listEl = document.getElementById('cv-parsed-list');
+  const saveBtn = document.getElementById('btn-save-cv-exp');
+  saveBtn.disabled = rows.length === 0;
+
+  listEl.innerHTML = rows.map((r, idx) => `
+    <div class="cv-item" data-cv-idx="${idx}">
+      <div class="cv-item-top">
+        <span>Role #${idx + 1}</span>
+        <button class="link-del" type="button" data-cv-remove="${idx}">Remove</button>
+      </div>
+      <div class="cv-grid">
+        <div class="fg" style="margin-bottom:0;">
+          <label>Company / Organization</label>
+          <input class="cv-org" value="${esc(r.organization)}" placeholder="e.g., Netflix" />
+        </div>
+        <div class="fg" style="margin-bottom:0;">
+          <label>Profile / Role</label>
+          <input class="cv-role" value="${esc(r.role_title)}" placeholder="e.g., Senior Financial Accountant" />
+        </div>
+      </div>
+      <div class="fg" style="margin-bottom:8px;">
+        <label>Period</label>
+        <input class="cv-period" value="${esc(r.period)}" placeholder="e.g., 2024 – Present" />
+      </div>
+      <div class="fg" style="margin-bottom:0;">
+        <label>Summary (optional)</label>
+        <input class="cv-summary" value="${esc(r.summary)}" placeholder="Key responsibilities or highlights..." />
+      </div>
+    </div>
+  `).join('');
+
+  listEl.querySelectorAll('[data-cv-remove]').forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.dataset.cvRemove);
+      const current = collectCVRowsFromDOM().filter((_, i) => i !== idx);
+      renderParsedCVRows(current.length ? current : [{ organization: '', role_title: '', period: '', summary: '' }]);
+    };
+  });
+}
+
+// Header & Navigation Events
+document.getElementById('brand-home').onclick = () => {
+  state.tab = 'Technical';
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'Technical'));
+  setView('feed');
+};
+
+document.getElementById('btn-back-feed').onclick = () => setView('feed');
+
+document.getElementById('user-pill').onclick = () => {
+  if (!state.user) return;
+  state.profileTab = 'posts';
+  setView('profile', state.user.id);
+};
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.onclick = () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    setView('feed');
+  };
+});
+
+document.getElementById('tags').onclick = e => {
+  const btn = e.target.closest('.tag-btn');
+  if (!btn) return;
+  state.tag = btn.dataset.tag;
+  render();
+};
+
+document.getElementById('btn-auth').onclick = async () => {
+  if (state.user) {
+    await supabase.auth.signOut();
+    setView('feed');
+    toast('Signed out.');
+  } else {
+    openAuthModal('signin');
+  }
+};
+
+document.querySelectorAll('.auth-tab').forEach(btn => {
+  btn.onclick = () => openAuthModal(btn.dataset.mode);
+});
+
+document.getElementById('btn-close-auth').onclick = () => document.getElementById('auth-modal').classList.remove('open');
+document.getElementById('btn-submit-auth').onclick = handleAuthSubmit;
+
+document.getElementById('btn-new-post').onclick = () => {
+  if (!requireAuth()) return;
+  openPostModal(null);
+};
+document.getElementById('btn-close-post').onclick = () => document.getElementById('post-modal').classList.remove('open');
+document.getElementById('btn-publish').onclick = publishOrUpdatePost;
+
+// Profile Edit, Experience, CV & Domain Verification Events
+document.getElementById('btn-close-profile-edit').onclick = () => document.getElementById('profile-edit-modal').classList.remove('open');
+document.getElementById('btn-save-profile').onclick = async () => {
+  if (!requireAuth()) return;
+  const full_name = document.getElementById('ed-name').value.trim();
+  if (!full_name) return toast('Name cannot be empty.');
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      full_name,
+      avatar_initials: initialsFrom(full_name),
+      headline: document.getElementById('ed-headline').value.trim(),
+      location: document.getElementById('ed-location').value.trim(),
+      credentials: document.getElementById('ed-credentials').value.trim(),
+      about: document.getElementById('ed-about').value.trim()
+    })
+    .eq('id', state.user.id);
+  if (error) return toast(error.message);
+  document.getElementById('profile-edit-modal').classList.remove('open');
+  toast('Profile saved.');
+  await loadData();
+};
+
+document.getElementById('btn-close-exp').onclick = () => document.getElementById('exp-modal').classList.remove('open');
+document.getElementById('btn-save-exp').onclick = async () => {
+  if (!requireAuth()) return;
+  const role_title = document.getElementById('exp-title').value.trim();
+  const organization = document.getElementById('exp-org').value.trim();
+  const period = document.getElementById('exp-period').value.trim();
+  const summary = document.getElementById('exp-summary').value.trim();
+  if (!role_title || !organization || !period) return toast('Enter role, organization, and period.');
+  const { error } = await supabase
+    .from('profile_experiences')
+    .insert({ profile_id: state.user.id, role_title, organization, period, summary });
+  if (error) return toast(error.message);
+  document.getElementById('exp-modal').classList.remove('open');
+  toast('Experience added.');
+  await loadData();
+};
+
+document.getElementById('btn-close-cv').onclick = () => document.getElementById('cv-modal').classList.remove('open');
+
+document.getElementById('btn-add-cv-row').onclick = () => {
+  const rows = collectCVRowsFromDOM();
+  rows.push({ organization: '', role_title: '', period: '', summary: '' });
+  renderParsedCVRows(rows);
+};
+
+document.getElementById('cv-file').onchange = async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    return toast('Please upload a PDF file.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return toast('PDF must be under 5 MB.');
+  }
+
+  const statusEl = document.getElementById('cv-status');
+  statusEl.textContent = 'Reading PDF pages...';
+  try {
+    const lines = await extractTextFromPDF(file);
+    const parsed = parseExperiencesFromLines(lines);
+    renderParsedCVRows(parsed);
+    document.getElementById('btn-add-cv-row').style.display = 'inline-block';
+    statusEl.textContent = `Extracted ${parsed.length} role block(s). Review Company, Profile, and Period below before saving.`;
+  } catch (err) {
+    statusEl.textContent = 'Could not parse PDF automatically—add rows manually below.';
+    renderParsedCVRows([{ organization: '', role_title: '', period: '', summary: '' }]);
+    document.getElementById('btn-add-cv-row').style.display = 'inline-block';
+    toast('PDF read issue: ' + err.message);
+  }
+};
+
+document.getElementById('btn-save-cv-exp').onclick = async () => {
+  if (!requireAuth()) return;
+  const rows = collectCVRowsFromDOM().filter(r => r.organization && r.role_title && r.period);
+  if (!rows.length) {
+    return toast('Fill in Company, Profile/Role, and Period for at least one entry.');
+  }
+
+  const btn = document.getElementById('btn-save-cv-exp');
+  btn.disabled = true;
+  const payload = rows.map(r => ({
+    profile_id: state.user.id,
+    organization: r.organization,
+    role_title: r.role_title,
+    period: r.period,
+    summary: r.summary
+  }));
+
+  const { error } = await supabase.from('profile_experiences').insert(payload);
+  btn.disabled = false;
+  if (error) return toast(error.message);
+
+  document.getElementById('cv-modal').classList.remove('open');
+  document.getElementById('cv-file').value = '';
+  document.getElementById('cv-parsed-list').innerHTML = '';
+  document.getElementById('cv-status').textContent = '';
+  toast(`Saved ${rows.length} role(s) from CV!`);
+  await loadData();
+};
+
+document.getElementById('btn-close-verify').onclick = () => document.getElementById('verify-modal').classList.remove('open');
+document.getElementById('btn-send-code').onclick = async () => {
+  if (!requireAuth()) return;
+  const email = document.getElementById('ver-email').value.trim();
+  if (!email.includes('@')) return toast('Enter a valid work email.');
+  const { data, error } = await supabase.rpc('request_work_verification', { p_work_email: email });
+  if (error) return toast(error.message);
+  const hint = document.getElementById('ver-code-hint');
+  hint.textContent = `Verification code generated: ${data} (enter below within 20 minutes)`;
+  hint.style.display = 'block';
+  document.getElementById('ver-code').value = data;
+};
+document.getElementById('btn-confirm-code').onclick = async () => {
+  if (!requireAuth()) return;
+  const code = document.getElementById('ver-code').value.trim();
+  const { data: domain, error } = await supabase.rpc('confirm_work_verification', { p_code: code });
+  if (error) return toast(error.message);
+  document.getElementById('verify-modal').classList.remove('open');
+  toast(`Domain @${domain} verified!`);
+  await loadData();
+};
+
+// Feed Post Actions (Upvotes, Fluff Flags, Notes, Replies, Edit/Delete)
+document.getElementById('posts').onclick = async e => {
+  const profileTrigger = e.target.closest('[data-action="open-profile"]');
+  if (profileTrigger) {
+    state.profileTab = 'posts';
+    setView('profile', profileTrigger.dataset.uid);
+    return;
+  }
+
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+
+  if (action === 'toggle-note') {
+    if (!requireAuth()) return;
+    document.getElementById(`cmp-note-${id}`)?.classList.toggle('open');
+    return;
+  }
+
+  if (action === 'toggle-reply') {
+    if (!requireAuth()) return;
+    document.getElementById(`cmp-reply-${id}`)?.classList.toggle('open');
+    return;
+  }
+
+  if (!requireAuth()) return;
+
+  if (action === 'edit-post') {
+    const post = state.posts.find(p => p.id === id);
+    if (post) openPostModal(post);
+    return;
+  }
+
+  if (action === 'del-post') {
+    const { error } = await supabase.from('posts').delete().eq('id', id).eq('author_id', state.user.id);
+    if (error) return toast(error.message);
+    toast('Post deleted.');
+    await loadData();
+    return;
+  }
+
+  if (action === 'del-note') {
+    const { error } = await supabase.from('community_notes').delete().eq('id', id).eq('author_id', state.user.id);
+    if (error) return toast(error.message);
+    toast('Note deleted.');
+    await loadData();
+    return;
+  }
+
+  if (action === 'del-reply') {
+    const { error } = await supabase.from('post_replies').delete().eq('id', id).eq('author_id', state.user.id);
+    if (error) return toast(error.message);
+    toast('Reply deleted.');
+    await loadData();
+    return;
+  }
+
+  if (action === 'upvote') {
+    const post = state.posts.find(p => p.id === id);
+    const exists = post?.post_upvotes?.some(v => v.user_id === state.user.id);
+    if (exists) {
+      await supabase.from('post_upvotes').delete().match({ post_id: id, user_id: state.user.id });
+    } else {
+      await supabase.from('post_upvotes').insert({ post_id: id, user_id: state.user.id });
+    }
+    await loadData();
+  }
+
+  if (action === 'flag-fluff') {
+    const { error } = await supabase.from('fluff_flags').insert({ post_id: id, user_id: state.user.id });
+    if (error) return toast('You have already flagged this post.');
+    toast('Flag recorded. 3 flags move this post to General.');
+    await loadData();
+  }
+
+  if (action === 'save-note') {
+    const body = document.getElementById(`ni-${id}`).value.trim();
+    if (!body) return toast('Write a note first.');
+    const { error } = await supabase.from('community_notes').insert({ post_id: id, author_id: state.user.id, body });
+    if (error) return toast(error.message);
+    toast('Community Note attached.');
+    await loadData();
+  }
+
+  if (action === 'save-reply') {
+    const body = document.getElementById(`ri-${id}`).value.trim();
+    if (!body) return toast('Write a reply first.');
+    const { error } = await supabase.from('post_replies').insert({ post_id: id, author_id: state.user.id, body });
+    if (error) return toast(error.message);
+    toast('Reply posted.');
+    await loadData();
+  }
+
+  if (action === 'help-note') {
+    const { error } = await supabase.from('note_votes').insert({ note_id: id, user_id: state.user.id });
+    if (error) return toast('Already voted helpful.');
+    await loadData();
+  }
+};
+
+// Boot
+const { data: { session } } = await supabase.auth.getSession();
+await syncUser(session);
+await loadData();
+
+supabase.auth.onAuthStateChange(async (_event, newSession) => {
+  await syncUser(newSession);
+  await loadData();
+});
