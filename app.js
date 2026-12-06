@@ -567,41 +567,84 @@ async function extractTextFromPDF(file) {
   return lines;
 }
 
+const IGNORE_LINE_REGEX = /^(profile overview|academics|professional experience|entrepreneurial experience|personal details|course\b|year of|education institution|date of birth|languages known|\+|http|linkedin)/i;
+const BULLET_LINE_REGEX = /^\s*[•➤▪■●\-–—*]\s+/;
+const EMAIL_OR_PHONE_REGEX = /@|\+?\d[\d\s\-()]{7,}/;
+
+function cleanRoleAndOrg(raw) {
+  return String(raw || '')
+    .replace(/\s*\|\s*/g, ' • ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+}
+
 function parseExperiencesFromLines(lines) {
   const entries = [];
+
   for (let i = 0; i < lines.length; i++) {
-    const match = lines[i].match(PERIOD_REGEX);
+    const line = lines[i].trim();
+    if (!line || IGNORE_LINE_REGEX.test(line) || EMAIL_OR_PHONE_REGEX.test(line)) continue;
+
+    const match = line.match(PERIOD_REGEX);
     if (!match) continue;
 
-    const period = match[0].replace(/\s+/g, ' ').trim();
-    const prev1 = lines[i - 1] || '';
-    const prev2 = lines[i - 2] || '';
-    const next1 = lines[i + 1] || '';
-    const next2 = lines[i + 2] || '';
-
-    let role_title = '';
-    let organization = '';
-
-    if (ROLE_HINTS.test(prev1) && prev2 && !PERIOD_REGEX.test(prev2)) {
-      role_title = prev1.slice(0, 120);
-      organization = prev2.slice(0, 120);
-    } else if (ROLE_HINTS.test(prev2) && prev1 && !PERIOD_REGEX.test(prev1)) {
-      organization = prev1.slice(0, 120);
-      role_title = prev2.slice(0, 120);
-    } else if (ROLE_HINTS.test(next1)) {
-      organization = (prev1 && !PERIOD_REGEX.test(prev1) ? prev1 : lines[i].replace(period, '').trim()).slice(0, 120);
-      role_title = next1.slice(0, 120);
-    } else {
-      role_title = prev1.replace(period, '').trim().slice(0, 120);
-      organization = (prev2 && !PERIOD_REGEX.test(prev2) ? prev2 : next1).slice(0, 120);
+    // Skip academic/education rows if they happen to match a year range
+    const nearbyContext = `${lines[i - 2] || ''} ${lines[i - 1] || ''} ${line}`.toLowerCase();
+    if (/\b(b\.?com|chartered accountant|icai|university|college|school|bachelor|master|mba)\b/.test(nearbyContext)) {
+      continue;
     }
 
-    const summary = [next1, next2]
-      .filter(l => l && l !== role_title && l !== organization && !PERIOD_REGEX.test(l))
-      .join(' ')
-      .slice(0, 260);
+    const period = match[0].replace(/\s+/g, ' ').trim();
 
-    if (role_title || organization) {
+    // Look backwards for non-bullet, non-heading candidate lines (Company & Role)
+    const candidates = [];
+    for (let k = i - 1; k >= Math.max(0, i - 5); k--) {
+      const prev = lines[k].trim();
+      if (!prev || IGNORE_LINE_REGEX.test(prev) || EMAIL_OR_PHONE_REGEX.test(prev)) break;
+      if (PERIOD_REGEX.test(prev)) break;
+      if (BULLET_LINE_REGEX.test(prev)) continue;
+      candidates.unshift(prev);
+      if (candidates.length === 2) break;
+    }
+
+    let organization = '';
+    let role_title = '';
+
+    if (candidates.length >= 2) {
+      // In CVs like "Company, City" followed by "Role Title"
+      const firstIsOrg = /,\s*[A-Za-z]/.test(candidates[0]) || !ROLE_HINTS.test(candidates[0]);
+      const secondIsRole = ROLE_HINTS.test(candidates[1]);
+      if (firstIsOrg && secondIsRole) {
+        organization = cleanRoleAndOrg(candidates[0]);
+        role_title = cleanRoleAndOrg(candidates[1]);
+      } else {
+        role_title = cleanRoleAndOrg(candidates[0]);
+        organization = cleanRoleAndOrg(candidates[1]);
+      }
+    } else if (candidates.length === 1) {
+      if (ROLE_HINTS.test(candidates[0])) {
+        role_title = cleanRoleAndOrg(candidates[0]);
+      } else {
+        organization = cleanRoleAndOrg(candidates[0]);
+      }
+    }
+
+    // Collect following bullet / description lines as summary (stop before next period or heading)
+    const summaryLines = [];
+    for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
+      const nxt = lines[j].trim();
+      if (!nxt || IGNORE_LINE_REGEX.test(nxt) || PERIOD_REGEX.test(nxt)) break;
+      if (summaryLines.length === 0 && !BULLET_LINE_REGEX.test(nxt) && nxt.length < 110 && !nxt.endsWith(':')) {
+        // Likely the next organization/role header
+        break;
+      }
+      summaryLines.push(nxt.replace(BULLET_LINE_REGEX, '').trim());
+    }
+
+    const summary = summaryLines.join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+    if (organization || role_title || period) {
       entries.push({ organization, role_title, period, summary });
     }
   }
