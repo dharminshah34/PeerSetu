@@ -7,926 +7,213 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 36'%3E%3Ccircle cx='11' cy='7.5' r='3.5' fill='%230284c7'/%3E%3Ccircle cx='33' cy='7.5' r='3.5' fill='%23f59e0b'/%3E%3Cpath d='M6 31V20c0-3.5 2.2-6 5.5-6 3 0 5.2 2.2 10.5 5.5M38 31V20c0-3.5-2.2-6-5.5-6-3 0-5.2 2.2-10.5 5.5' stroke='%230284c7' stroke-width='3.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M13 18.5c2.6-4.2 5.6-6.2 9-6.2s6.4 2 9 6.2' stroke='%230ea5e9' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #ffffff;
-      --surface: #ffffff;
-      --surface-subtle: #f8fafc;
-      --surface-hover: #f1f5f9;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --text-secondary: #334155;
-      --muted: #64748b;
-      --accent: #0284c7;
-      --accent-strong: #0ea5e9;
-      --accent-bg: #e0f2fe;
-      --amber: #b45309;
-      --amber-accent: #f59e0b;
-      --amber-bg: #fffbeb;
-      --amber-border: #fde68a;
+      --bg: #ffffff; --subtle: #f8fafc; --hover: #f1f5f9; --border: #e2e8f0;
+      --text: #0f172a; --sub: #334155; --muted: #64748b;
+      --blue: #0284c7; --blue-bg: #e0f2fe;
+      --amber: #b45309; --amber-bg: #fffbeb; --amber-bd: #fde68a;
     }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-      min-height: 100vh;
-    }
-
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .nav-inner {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 12px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 1.3rem;
-      font-weight: 800;
-      letter-spacing: -0.025em;
-      color: var(--text);
-      cursor: pointer;
-      user-select: none;
-    }
-
-    .brand-logo {
-      width: 40px;
-      height: 33px;
-      flex-shrink: 0;
-    }
-
-    .brand-text span { color: var(--accent); }
-
-    .nav-tabs {
-      display: flex;
-      gap: 4px;
-      background: var(--surface-subtle);
-      padding: 4px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-    }
-
-    .tab-btn {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      padding: 7px 16px;
-      border-radius: 7px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.15s ease;
-    }
-
-    .tab-btn:hover { color: var(--text); background: rgba(15, 23, 42, 0.03); }
-    .tab-btn.active {
-      background: #ffffff;
-      color: var(--accent);
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-    }
-
-    .tab-count {
-      font-size: 0.75rem;
-      background: #e2e8f0;
-      color: var(--text-secondary);
-      padding: 1px 7px;
-      border-radius: 99px;
-    }
-
-    .tab-btn.active .tab-count {
-      background: var(--accent-bg);
-      color: var(--accent);
-    }
-
-    .btn-primary {
-      background: var(--accent);
-      color: #ffffff;
-      border: none;
-      padding: 9px 16px;
-      border-radius: 8px;
-      font-weight: 600;
-      font-size: 0.88rem;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .btn-primary:hover { background: #0369a1; }
-
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 28px 20px 64px;
-      display: grid;
-      grid-template-columns: 240px 1fr 270px;
-      gap: 24px;
-      align-items: start;
-    }
-
-    @media (max-width: 960px) {
-      .container { grid-template-columns: 1fr; }
-      .sidebar-left, .sidebar-right { order: 2; }
-    }
-
-    @media (max-width: 640px) {
-      .nav-inner { flex-wrap: wrap; }
-      .nav-tabs { order: 3; width: 100%; justify-content: space-between; }
-      .tab-btn { flex: 1; justify-content: center; padding: 7px 8px; }
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-    }
-
-    .sidebar-title {
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      margin-bottom: 12px;
-      font-weight: 700;
-    }
-
-    .tag-list {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .tag-filter {
-      background: transparent;
-      border: none;
-      color: var(--text-secondary);
-      text-align: left;
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      cursor: pointer;
-      display: flex;
-      justify-content: space-between;
-      transition: background 0.15s;
-    }
-    .tag-filter:hover { background: var(--surface-hover); color: var(--text); }
-    .tag-filter.active { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
-
-    .quota-box { margin-top: 16px; }
-    .quota-bar-bg {
-      height: 8px;
-      background: #e2e8f0;
-      border-radius: 99px;
-      overflow: hidden;
-      margin: 10px 0 8px;
-    }
-    .quota-bar-fill {
-      height: 100%;
-      background: var(--accent);
-      transition: width 0.3s ease;
-    }
-    .quota-bar-fill.full { background: var(--amber-accent); }
-    .quota-meta { font-size: 0.8rem; color: var(--muted); }
-
-    .feed-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-    .feed-header h2 { font-size: 1.2rem; font-weight: 700; color: var(--text); }
-    .feed-desc { font-size: 0.86rem; color: var(--muted); margin-top: 2px; }
-
-    .post-list {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .post-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-    .post-card:hover {
-      border-color: #cbd5e1;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
-    }
-
-    .post-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-
-    .author-info { display: flex; align-items: center; gap: 10px; }
-    .avatar {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: var(--accent-bg);
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 0.85rem;
-      flex-shrink: 0;
-    }
-    .author-name { font-weight: 600; font-size: 0.93rem; color: var(--text); }
-    .author-role { font-size: 0.78rem; color: var(--muted); }
-
-    .pill {
-      font-size: 0.73rem;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 99px;
-      background: var(--surface-hover);
-      color: var(--text-secondary);
-      white-space: nowrap;
-    }
-    .pill.domain { background: var(--accent-bg); color: var(--accent); }
-    .pill.moved { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
-
-    .post-title {
-      font-size: 1.06rem;
-      font-weight: 700;
-      margin-bottom: 8px;
-      color: var(--text);
-    }
-
-    .post-body {
-      font-size: 0.93rem;
-      color: var(--text-secondary);
-      white-space: pre-line;
-      margin-bottom: 14px;
-    }
-
-    .notes-box {
-      background: var(--amber-bg);
-      border: 1px solid var(--amber-border);
-      border-radius: 10px;
-      padding: 12px 14px;
-      margin-bottom: 14px;
-    }
-    .notes-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--amber);
-      margin-bottom: 5px;
-    }
-    .note-text { font-size: 0.86rem; color: #78350f; margin-bottom: 8px; }
-    .note-actions {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      font-size: 0.76rem;
-    }
-    .note-vote-btn {
-      background: #ffffff;
-      border: 1px solid var(--amber-border);
-      color: var(--amber);
-      padding: 3px 9px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .note-vote-btn:hover { background: #fef3c7; }
-
-    .post-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-    }
-
-    .action-btn {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      color: var(--text-secondary);
-      padding: 6px 11px;
-      border-radius: 8px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      transition: all 0.15s;
-    }
-    .action-btn:hover { background: var(--surface-hover); color: var(--text); }
-    .action-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
-    .action-btn.fluff:hover { border-color: var(--amber-accent); color: var(--amber); background: var(--amber-bg); }
-
-    .note-composer {
-      margin-top: 12px;
-      display: none;
-      gap: 8px;
-      flex-direction: column;
-    }
-    .note-composer.open { display: flex; }
-    .note-composer textarea {
-      width: 100%;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 0.85rem;
-      resize: vertical;
-    }
-
-    .rule-item {
-      font-size: 0.84rem;
-      color: var(--muted);
-      margin-bottom: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-    }
-    .rule-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-    .rule-item strong { color: var(--text); display: block; margin-bottom: 2px; }
-
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      backdrop-filter: blur(2px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-      padding: 16px;
-    }
-    .modal-overlay.open { display: flex; }
-
-    .modal {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      width: 100%;
-      max-width: 540px;
-      padding: 22px;
-      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.15);
-    }
-
-    .modal h3 { margin-bottom: 14px; font-size: 1.1rem; color: var(--text); }
-    .form-group { margin-bottom: 14px; }
-    .form-group label {
-      display: block;
-      font-size: 0.82rem;
-      color: var(--text-secondary);
-      margin-bottom: 6px;
-      font-weight: 600;
-    }
-    .form-group input, .form-group select, .form-group textarea {
-      width: 100%;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      color: var(--text);
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-family: inherit;
-      font-size: 0.9rem;
-    }
-    .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-bg);
-    }
-    .modal-footer {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      margin-top: 16px;
-    }
-    .btn-secondary {
-      background: #ffffff;
-      border: 1px solid var(--border);
-      color: var(--text-secondary);
-      padding: 9px 16px;
-      border-radius: 8px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-secondary:hover { background: var(--surface-hover); }
-
-    .toast {
-      position: fixed;
-      bottom: 24px;
-      right: 24px;
-      background: #0f172a;
-      color: #ffffff;
-      padding: 12px 18px;
-      border-radius: 10px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
-      opacity: 0;
-      transform: translateY(12px);
-      transition: all 0.25s ease;
-      pointer-events: none;
-      z-index: 200;
-    }
-    .toast.show { opacity: 1; transform: translateY(0); }
-
-    .empty-state {
-      text-align: center;
-      padding: 40px 20px;
-      color: var(--muted);
-      background: var(--surface-subtle);
-      border: 1px dashed #cbd5e1;
-      border-radius: 12px;
-    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+    .nav { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 1.3rem; font-weight: 800; cursor: pointer; }
+    .brand span { color: var(--blue); }
+    .tabs { display: flex; gap: 4px; background: var(--subtle); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+    .tab { background: none; border: none; color: var(--muted); padding: 7px 14px; border-radius: 7px; font-size: 0.9rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .tab.active { background: #fff; color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .badge { font-size: 0.74rem; background: #e2e8f0; color: var(--sub); padding: 1px 7px; border-radius: 99px; }
+    .tab.active .badge { background: var(--blue-bg); color: var(--blue); }
+    .btn { background: var(--blue); color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+    .btn:hover { background: #0369a1; }
+    .btn-ghost { background: #fff; border: 1px solid var(--border); color: var(--sub); padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; display: grid; grid-template-columns: 230px 1fr 260px; gap: 22px; align-items: start; }
+    @media (max-width: 920px) { .wrap { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .label-sm { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; margin-bottom: 10px; }
+    .tag-btn { width: 100%; background: none; border: none; color: var(--sub); padding: 8px 10px; border-radius: 8px; font-size: 0.88rem; cursor: pointer; display: flex; justify-content: space-between; margin-bottom: 2px; }
+    .tag-btn:hover { background: var(--hover); }
+    .tag-btn.active { background: var(--blue-bg); color: var(--blue); font-weight: 600; }
+    .bar-bg { height: 8px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 8px 0; }
+    .bar-fill { height: 100%; background: var(--blue); transition: width 0.25s; }
+    .bar-fill.full { background: #f59e0b; }
+    .post { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+    .post-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .author { display: flex; align-items: center; gap: 10px; }
+    .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--blue-bg); color: var(--blue); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.84rem; }
+    .pill { font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--blue-bg); color: var(--blue); height: fit-content; }
+    .pill.moved { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+    .post h3 { font-size: 1.04rem; margin-bottom: 6px; }
+    .post p { font-size: 0.92rem; color: var(--sub); margin-bottom: 12px; }
+    .note { background: var(--amber-bg); border: 1px solid var(--amber-bd); border-radius: 9px; padding: 11px 13px; margin-bottom: 12px; font-size: 0.85rem; color: #78350f; }
+    .note-hdr { font-weight: 700; color: var(--amber); font-size: 0.78rem; margin-bottom: 4px; }
+    .note-btn { margin-top: 6px; background: #fff; border: 1px solid var(--amber-bd); color: var(--amber); padding: 2px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 600; cursor: pointer; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .act { background: #fff; border: 1px solid var(--border); color: var(--sub); padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .act:hover { background: var(--hover); }
+    .act.on { border-color: var(--blue); color: var(--blue); background: var(--blue-bg); }
+    .act.fluff:hover { border-color: #f59e0b; color: var(--amber); background: var(--amber-bg); }
+    .composer { display: none; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .composer.open { display: flex; }
+    textarea, input, select { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 0.88rem; }
+    .rule { font-size: 0.83rem; color: var(--muted); padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .rule:last-child { border: none; margin: 0; padding: 0; }
+    .rule strong { color: var(--text); display: block; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.45); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .modal-bg.open { display: flex; }
+    .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 500px; padding: 20px; }
+    .fg { margin-bottom: 12px; }
+    .fg label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--sub); margin-bottom: 4px; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 9px; font-size: 0.86rem; font-weight: 600; opacity: 0; transition: 0.2s; pointer-events: none; z-index: 200; }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
-
 <header>
-  <div class="nav-inner">
+  <div class="nav">
     <div class="brand" onclick="setTab('Technical')">
-      <svg class="brand-logo" viewBox="0 0 48 38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="PeerSetu Logo">
-        <defs>
-          <linearGradient id="peerBlue" x1="4" y1="6" x2="24" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#2563eb"/>
-            <stop offset="100%" stop-color="#0ea5e9"/>
-          </linearGradient>
-          <linearGradient id="peerAmber" x1="44" y1="6" x2="22" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#f59e0b"/>
-            <stop offset="55%" stop-color="#06b6d4"/>
-            <stop offset="100%" stop-color="#0284c7"/>
-          </linearGradient>
-        </defs>
-        <circle cx="12" cy="7.5" r="3.6" fill="url(#peerBlue)"/>
+      <svg width="40" height="32" viewBox="0 0 48 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="12" cy="7.5" r="3.6" fill="#0284c7"/>
         <circle cx="36" cy="7.5" r="3.6" fill="#f59e0b"/>
         <path d="M14.5 19.5C17.2 14.5 20.4 12.2 24 12.2C27.6 12.2 30.8 14.5 33.5 19.5" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
         <circle cx="24" cy="12.2" r="1.8" fill="#0284c7"/>
-        <path d="M7.5 33V21.5C7.5 17.5 9.8 15 13 15C15.8 15 18 17.2 23.2 20.4" stroke="url(#peerBlue)" stroke-width="3.1" stroke-linecap="round"/>
-        <path d="M12.5 22.5V33" stroke="url(#peerBlue)" stroke-width="2.6" stroke-linecap="round" opacity="0.65"/>
-        <path d="M40.5 33V21.5C40.5 17.5 38.2 15 35 15C32.2 15 29.8 17.4 24.4 20.6C23.1 21.4 21.8 21.2 21.2 20.2" stroke="url(#peerAmber)" stroke-width="3.1" stroke-linecap="round"/>
-        <path d="M35.5 22.5V33" stroke="url(#peerAmber)" stroke-width="2.6" stroke-linecap="round" opacity="0.65"/>
+        <path d="M7.5 33V21.5C7.5 17.5 9.8 15 13 15C15.8 15 18 17.2 23.2 20.4" stroke="#0284c7" stroke-width="3.1" stroke-linecap="round"/>
+        <path d="M12.5 22.5V33" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>
+        <path d="M40.5 33V21.5C40.5 17.5 38.2 15 35 15C32.2 15 29.8 17.4 24.4 20.6C23.1 21.4 21.8 21.2 21.2 20.2" stroke="#f59e0b" stroke-width="3.1" stroke-linecap="round"/>
+        <path d="M35.5 22.5V33" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>
       </svg>
-      <div class="brand-text">Peer<span>Setu</span></div>
+      <div>Peer<span>Setu</span></div>
     </div>
-
-    <div class="nav-tabs" role="tablist">
-      <button class="tab-btn active" id="tab-Technical" onclick="setTab('Technical')">
-        Technical <span class="tab-count" id="count-Technical">0</span>
-      </button>
-      <button class="tab-btn" id="tab-Jobs" onclick="setTab('Jobs')">
-        Jobs <span class="tab-count" id="count-Jobs">0</span>
-      </button>
-      <button class="tab-btn" id="tab-General" onclick="setTab('General')">
-        General <span class="tab-count" id="count-General">0</span>
-      </button>
+    <div class="tabs">
+      <button class="tab active" id="tab-Technical" onclick="setTab('Technical')">Technical <span class="badge" id="cnt-Technical">0</span></button>
+      <button class="tab" id="tab-Jobs" onclick="setTab('Jobs')">Jobs <span class="badge" id="cnt-Jobs">0</span></button>
+      <button class="tab" id="tab-General" onclick="setTab('General')">General <span class="badge" id="cnt-General">0</span></button>
     </div>
-
-    <button class="btn-primary" onclick="openModal()">+ New Post</button>
+    <button class="btn" onclick="openModal()">+ New Post</button>
   </div>
 </header>
 
-<main class="container">
-  <aside class="sidebar-left">
+<main class="wrap">
+  <aside>
     <div class="card">
-      <div class="sidebar-title">Domain Tags</div>
-      <div class="tag-list" id="tag-list"></div>
+      <div class="label-sm">Domain Tags</div>
+      <div id="tags"></div>
     </div>
-
-    <div class="card quota-box">
-      <div class="sidebar-title">Weekly Technical Quota</div>
-      <div style="font-size: 0.92rem; font-weight: 700; color: var(--text);">
-        <span id="quota-used">1</span> / 2 posts used
-      </div>
-      <div class="quota-bar-bg">
-        <div class="quota-bar-fill" id="quota-fill" style="width: 50%;"></div>
-      </div>
-      <div class="quota-meta">
-        Capped at 2 Technical posts/week to reward depth over volume. Jobs & General remain unlimited.
-      </div>
+    <div class="card">
+      <div class="label-sm">Weekly Technical Quota</div>
+      <div style="font-weight:700;font-size:0.9rem;"><span id="q-used">1</span> / 2 posts used</div>
+      <div class="bar-bg"><div class="bar-fill" id="q-bar" style="width:50%"></div></div>
+      <div style="font-size:0.79rem;color:var(--muted);">Capped at 2 Technical posts/week to reward depth. Jobs & General are unlimited.</div>
     </div>
   </aside>
 
   <section>
-    <div class="feed-header">
-      <div>
-        <h2 id="feed-title">Technical Feed</h2>
-        <div class="feed-desc" id="feed-desc">Deep domain discussions, architecture teardowns, and practitioner playbooks.</div>
-      </div>
+    <div style="margin-bottom:14px;">
+      <h2 id="feed-title" style="font-size:1.18rem;">Technical Feed</h2>
+      <div id="feed-sub" style="font-size:0.85rem;color:var(--muted);"></div>
     </div>
-
-    <div class="post-list" id="post-list"></div>
+    <div id="posts"></div>
   </section>
 
-  <aside class="sidebar-right">
+  <aside>
     <div class="card">
-      <div class="sidebar-title">How PeerSetu Stays Clean</div>
-      <div class="rule-item">
-        <strong>1. Strict Feed Separation</strong>
-        Hiring posts belong in Jobs. Career updates and reflections belong in General.
-      </div>
-      <div class="rule-item">
-        <strong>2. Community Notes</strong>
-        Peers can attach verified context, numbers, or corrections directly to Technical posts.
-      </div>
-      <div class="rule-item">
-        <strong>3. Fluff Auto-Routing</strong>
-        If 3 peers flag a Technical post as motivational fluff, it automatically moves to General.
-      </div>
+      <div class="label-sm">How PeerSetu Stays Clean</div>
+      <div class="rule"><strong>1. Strict Feed Separation</strong>Hiring belongs in Jobs. Career updates belong in General.</div>
+      <div class="rule"><strong>2. Community Notes</strong>Peers attach verified context or corrections directly to Technical posts.</div>
+      <div class="rule"><strong>3. Fluff Auto-Routing</strong>3 fluff flags automatically move a Technical post into General.</div>
     </div>
   </aside>
 </main>
 
-<div class="modal-overlay" id="modal">
+<div class="modal-bg" id="modal">
   <div class="modal">
-    <h3>Create a Post</h3>
-    <div class="form-group">
-      <label>Feed</label>
-      <select id="post-feed">
-        <option value="Technical">Technical (Counts toward 2/week quota)</option>
-        <option value="Jobs">Jobs (Hiring & Referrals)</option>
-        <option value="General">General (Milestones & Discussions)</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label>Domain Tag</label>
-      <select id="post-tag">
-        <option value="Finance & Tax">Finance & Tax</option>
-        <option value="Engineering">Engineering</option>
-        <option value="Product & Growth">Product & Growth</option>
-        <option value="Operations">Operations</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label>Headline</label>
-      <input type="text" id="post-title" placeholder="e.g., How we cut month-end close from 12 days to 4..." />
-    </div>
-    <div class="form-group">
-      <label>Details</label>
-      <textarea id="post-body" rows="4" placeholder="Share concrete numbers, trade-offs, or specifics..."></textarea>
-    </div>
-    <div class="modal-footer">
-      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
-      <button class="btn-primary" onclick="submitPost()">Publish</button>
+    <h3 style="margin-bottom:12px;">Create a Post</h3>
+    <div class="fg"><label>Feed</label><select id="in-feed"><option value="Technical">Technical (Counts toward 2/week quota)</option><option value="Jobs">Jobs</option><option value="General">General</option></select></div>
+    <div class="fg"><label>Domain Tag</label><select id="in-tag"><option>Finance & Tax</option><option>Engineering</option><option>Product & Growth</option><option>Operations</option></select></div>
+    <div class="fg"><label>Headline</label><input id="in-title" placeholder="Share a concrete takeaway..." /></div>
+    <div class="fg"><label>Details</label><textarea id="in-body" rows="4" placeholder="Numbers, trade-offs, or specifics..."></textarea></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="addPost()">Publish</button>
     </div>
   </div>
 </div>
-
 <div class="toast" id="toast"></div>
 
 <script>
-  const state = {
-    activeTab: 'Technical',
-    activeTag: 'All',
-    weeklyTechUsed: 1,
-    weeklyTechLimit: 2,
-    posts: [
-      {
-        id: 1,
-        feed: 'Technical',
-        tag: 'Finance & Tax',
-        author: 'Rohan Kulkarni',
-        role: 'VP Finance • B2B SaaS (Mumbai)',
-        initials: 'RK',
-        time: '2h ago',
-        title: 'Reconciling multi-currency Stripe + Razorpay settlements without breaking GST filings',
-        body: 'We moved from manual Excel VLOOKUPs to an automated ledger mapping table keyed on payout_id. Key lesson: separate FX gain/loss entries at settlement date rather than invoice date, otherwise GSTR-1 and books drift every quarter.',
-        upvotes: 42,
-        upvoted: false,
-        fluffVotes: 0,
-        fluffVoted: false,
-        movedFromTech: false,
-        notes: [
-          {
-            author: 'Meera Nair, CA',
-            text: 'Verified: Under Rule 34 of CGST Rules, the exchange rate for taxable value is the RBI reference rate on the date of time of supply, so booking FX variance separately at settlement keeps GSTR-1 compliant.',
-            helpful: 19,
-            voted: false
-          }
-        ]
-      },
-      {
-        id: 2,
-        feed: 'Technical',
-        tag: 'Engineering',
-        author: 'Ananya Deshmukh',
-        role: 'Staff Backend Engineer • FinTech',
-        initials: 'AD',
-        time: '5h ago',
-        title: 'Why we replaced Redis Pub/Sub with Postgres LISTEN/NOTIFY for low-volume webhooks',
-        body: 'At ~400 events/minute, maintaining a separate Redis cluster just for internal worker triggers was overkill. Moving to Postgres LISTEN/NOTIFY + a lightweight outbox table cut our infra bill by $180/mo and eliminated dual-write bugs.',
-        upvotes: 67,
-        upvoted: false,
-        fluffVotes: 0,
-        fluffVoted: false,
-        movedFromTech: false,
-        notes: []
-      },
-      {
-        id: 3,
-        feed: 'Technical',
-        tag: 'Product & Growth',
-        author: 'Vikramjit S.',
-        role: 'Founder • Stealth',
-        initials: 'VS',
-        time: '3h ago',
-        title: 'I rejected a 2 Cr funding offer yesterday. Here is why hustle beats capital.',
-        body: 'Everyone chases valuations. Nobody chases waking up at 4:30 AM and believing in yourself. Agree? Comment "HUSTLE" below and I will DM you my morning routine.',
-        upvotes: 4,
-        upvoted: false,
-        fluffVotes: 2,
-        fluffVoted: false,
-        movedFromTech: false,
-        notes: []
-      },
-      {
-        id: 4,
-        feed: 'Jobs',
-        tag: 'Finance & Tax',
-        author: 'Neha Verma',
-        role: 'Head of Controllership • Series C',
-        initials: 'NV',
-        time: '4h ago',
-        title: 'Hiring: Senior Financial Accountant (Mumbai / Hybrid) — ₹28–36 LPA + ESOPs',
-        body: 'Looking for a qualified CA with 4–6 years in statutory audit + SaaS/media controllership. Direct report to Controller. No agency spam—DM or reply with your background.',
-        upvotes: 29,
-        upvoted: false,
-        fluffVotes: 0,
-        fluffVoted: false,
-        movedFromTech: false,
-        notes: []
-      },
-      {
-        id: 5,
-        feed: 'General',
-        tag: 'Operations',
-        author: 'Siddharth Rao',
-        role: 'Ops Lead • Logistics',
-        initials: 'SR',
-        time: '1d ago',
-        title: 'Wrapped up 5 years at the same company today — grateful for the team',
-        body: 'Joined as employee #14 and watched the ops team scale across 11 cities. Taking two weeks off to recharge before starting the next chapter.',
-        upvotes: 53,
-        upvoted: false,
-        fluffVotes: 0,
-        fluffVoted: false,
-        movedFromTech: false,
-        notes: []
-      }
-    ]
-  };
+const S = {
+  tab: 'Technical', tag: 'All', used: 1, limit: 2,
+  posts: [
+    { id: 1, feed: 'Technical', tag: 'Finance & Tax', author: 'Rohan Kulkarni', role: 'VP Finance • SaaS (Mumbai)', ini: 'RK', time: '2h ago', title: 'Reconciling multi-currency Stripe + Razorpay settlements without breaking GST filings', body: 'We moved from manual Excel VLOOKUPs to an automated ledger mapping table keyed on payout_id. Separate FX gain/loss entries at settlement date rather than invoice date so GSTR-1 and books never drift.', up: 42, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [{ by: 'Meera Nair, CA', txt: 'Verified: Under Rule 34 of CGST Rules, taxable value uses the RBI reference rate on the time of supply date, so booking FX variance at settlement keeps GSTR-1 compliant.', help: 19, ok: false }] },
+    { id: 2, feed: 'Technical', tag: 'Engineering', author: 'Ananya Deshmukh', role: 'Staff Backend Engineer • FinTech', ini: 'AD', time: '5h ago', title: 'Why we replaced Redis Pub/Sub with Postgres LISTEN/NOTIFY for low-volume webhooks', body: 'At ~400 events/min, running a separate Redis cluster just for worker triggers was overkill. Moving to Postgres LISTEN/NOTIFY + an outbox table cut infra costs by $180/mo and eliminated dual-write bugs.', up: 67, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [] },
+    { id: 3, feed: 'Technical', tag: 'Product & Growth', author: 'Vikramjit S.', role: 'Founder • Stealth', ini: 'VS', time: '3h ago', title: 'I rejected a 2 Cr funding offer yesterday. Here is why hustle beats capital.', body: 'Everyone chases valuations. Nobody chases waking up at 4:30 AM and believing in yourself. Agree? Comment "HUSTLE" below and I will DM you my morning routine.', up: 4, upOn: false, fluff: 2, fluffOn: false, moved: false, notes: [] },
+    { id: 4, feed: 'Jobs', tag: 'Finance & Tax', author: 'Neha Verma', role: 'Head of Controllership • Series C', ini: 'NV', time: '4h ago', title: 'Hiring: Senior Financial Accountant (Mumbai / Hybrid) — ₹28–36 LPA + ESOPs', body: 'Looking for a qualified CA with 4–6 years in statutory audit + SaaS/media controllership. Direct report to Controller. No agency spam.', up: 29, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [] },
+    { id: 5, feed: 'General', tag: 'Operations', author: 'Siddharth Rao', role: 'Ops Lead • Logistics', ini: 'SR', time: '1d ago', title: 'Wrapped up 5 years at the same company today — grateful for the team', body: 'Joined as employee #14 and watched ops scale across 11 cities. Taking two weeks off before starting the next chapter.', up: 53, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [] }
+  ]
+};
+const DESC = {
+  Technical: 'Deep domain discussions, architecture teardowns, and practitioner playbooks.',
+  Jobs: 'Direct hiring posts, transparent comp bands, and verified referrals.',
+  General: 'Career milestones, reflections, and broader industry conversations.'
+};
+const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
 
-  const feedDescriptions = {
-    Technical: 'Deep domain discussions, architecture teardowns, and practitioner playbooks.',
-    Jobs: 'Direct hiring posts, transparent comp bands, and verified referrals.',
-    General: 'Career milestones, reflections, and broader industry conversations.'
-  };
-
-  const tags = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
-
-  function showToast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 3000);
-  }
-
-  function setTab(tab) {
-    state.activeTab = tab;
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.getElementById('tab-' + tab).classList.add('active');
-    document.getElementById('feed-title').textContent = tab + ' Feed';
-    document.getElementById('feed-desc').textContent = feedDescriptions[tab];
-    render();
-  }
-
-  function setTag(tag) {
-    state.activeTag = tag;
-    render();
-  }
-
-  function toggleUpvote(id) {
-    const p = state.posts.find(x => x.id === id);
-    p.upvoted = !p.upvoted;
-    p.upvotes += p.upvoted ? 1 : -1;
-    render();
-  }
-
-  function voteFluff(id) {
-    const p = state.posts.find(x => x.id === id);
-    if (p.fluffVoted) return;
-    p.fluffVoted = true;
-    p.fluffVotes += 1;
-
-    if (p.fluffVotes >= 3) {
-      p.feed = 'General';
-      p.movedFromTech = true;
-      showToast('Post hit 3 fluff votes — moved to the General feed.');
-    } else {
-      showToast(`Flagged as fluff (${p.fluffVotes}/3 votes to move to General).`);
-    }
-    render();
-  }
-
-  function toggleNoteComposer(id) {
-    const el = document.getElementById('composer-' + id);
-    if (el) el.classList.toggle('open');
-  }
-
-  function addNote(id) {
-    const input = document.getElementById('note-input-' + id);
-    const text = input.value.trim();
-    if (!text) return;
-    const p = state.posts.find(x => x.id === id);
-    p.notes.push({
-      author: 'You (Peer Reviewer)',
-      text,
-      helpful: 1,
-      voted: true
-    });
-    showToast('Community Note attached.');
-    render();
-  }
-
-  function voteNoteHelpful(postId, noteIdx) {
-    const note = state.posts.find(x => x.id === postId).notes[noteIdx];
-    if (note.voted) return;
-    note.voted = true;
-    note.helpful += 1;
-    render();
-  }
-
-  function openModal() {
-    document.getElementById('post-feed').value = state.activeTab;
-    document.getElementById('modal').classList.add('open');
-  }
-
-  function closeModal() {
-    document.getElementById('modal').classList.remove('open');
-  }
-
-  function submitPost() {
-    const feed = document.getElementById('post-feed').value;
-    const tag = document.getElementById('post-tag').value;
-    const title = document.getElementById('post-title').value.trim();
-    const body = document.getElementById('post-body').value.trim();
-
-    if (!title || !body) {
-      showToast('Please fill in both headline and details.');
-      return;
-    }
-
-    if (feed === 'Technical' && state.weeklyTechUsed >= state.weeklyTechLimit) {
-      showToast('Weekly Technical quota reached (2/2). Post in General or wait until Monday.');
-      return;
-    }
-
-    if (feed === 'Technical') state.weeklyTechUsed += 1;
-
-    state.posts.unshift({
-      id: Date.now(),
-      feed,
-      tag,
-      author: 'You',
-      role: 'Verified Member',
-      initials: 'YO',
-      time: 'Just now',
-      title,
-      body,
-      upvotes: 1,
-      upvoted: true,
-      fluffVotes: 0,
-      fluffVoted: false,
-      movedFromTech: false,
-      notes: []
-    });
-
-    document.getElementById('post-title').value = '';
-    document.getElementById('post-body').value = '';
-    closeModal();
-    setTab(feed);
-    showToast(`Published to ${feed} feed.`);
-  }
-
-  function render() {
-    ['Technical', 'Jobs', 'General'].forEach(t => {
-      const c = state.posts.filter(p => p.feed === t).length;
-      document.getElementById('count-' + t).textContent = c;
-    });
-
-    document.getElementById('quota-used').textContent = state.weeklyTechUsed;
-    const pct = Math.min(100, (state.weeklyTechUsed / state.weeklyTechLimit) * 100);
-    const fill = document.getElementById('quota-fill');
-    fill.style.width = pct + '%';
-    fill.classList.toggle('full', state.weeklyTechUsed >= state.weeklyTechLimit);
-
-    const tagList = document.getElementById('tag-list');
-    tagList.innerHTML = tags.map(t => {
-      const count = t === 'All'
-        ? state.posts.filter(p => p.feed === state.activeTab).length
-        : state.posts.filter(p => p.feed === state.activeTab && p.tag === t).length;
-      return `<button class="tag-filter ${state.activeTag === t ? 'active' : ''}" onclick="setTag('${t}')">
-        <span>${t}</span><span>${count}</span>
-      </button>`;
-    }).join('');
-
-    const filtered = state.posts.filter(p =>
-      p.feed === state.activeTab && (state.activeTag === 'All' || p.tag === state.activeTag)
-    );
-
-    const list = document.getElementById('post-list');
-    if (!filtered.length) {
-      list.innerHTML = `<div class="empty-state">No posts in <strong>${state.activeTab}</strong> for this tag yet.</div>`;
-      return;
-    }
-
-    list.innerHTML = filtered.map(p => `
-      <article class="post-card">
-        <div class="post-meta">
-          <div class="author-info">
-            <div class="avatar">${p.initials}</div>
-            <div>
-              <div class="author-name">${p.author}</div>
-              <div class="author-role">${p.role} • ${p.time}</div>
-            </div>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            ${p.movedFromTech ? '<span class="pill moved">Moved from Technical</span>' : ''}
-            <span class="pill domain">${p.tag}</span>
-          </div>
-        </div>
-
-        <div class="post-title">${p.title}</div>
-        <div class="post-body">${p.body}</div>
-
-        ${p.notes.map((n, idx) => `
-          <div class="notes-box">
-            <div class="notes-header">
-              <span>★ Community Note • ${n.author}</span>
-            </div>
-            <div class="note-text">${n.text}</div>
-            <div class="note-actions">
-              <button class="note-vote-btn" onclick="voteNoteHelpful(${p.id}, ${idx})">
-                ${n.voted ? '✓ Helpful' : 'Mark Helpful'} (${n.helpful})
-              </button>
-            </div>
-          </div>
-        `).join('')}
-
-        <div class="post-actions">
-          <button class="action-btn ${p.upvoted ? 'active' : ''}" onclick="toggleUpvote(${p.id})">
-            ▲ ${p.upvotes}
-          </button>
-          ${p.feed === 'Technical' ? `
-            <button class="action-btn" onclick="toggleNoteComposer(${p.id})">
-              + Add Community Note
-            </button>
-            <button class="action-btn fluff" onclick="voteFluff(${p.id})">
-              ⚑ Flag as Fluff (${p.fluffVotes}/3)
-            </button>
-          ` : ''}
-        </div>
-
-        ${p.feed === 'Technical' ? `
-          <div class="note-composer" id="composer-${p.id}">
-            <textarea id="note-input-${p.id}" rows="2" placeholder="Add verified context, data, or a correction..."></textarea>
-            <div style="display:flex; justify-content:flex-end;">
-              <button class="btn-primary" style="padding:6px 12px; font-size:0.8rem;" onclick="addNote(${p.id})">Attach Note</button>
-            </div>
-          </div>
-        ` : ''}
-      </article>
-    `).join('');
-  }
-
+function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2800); }
+function setTab(t) { S.tab = t; document.querySelectorAll('.tab').forEach(b => b.classList.remove('active')); document.getElementById('tab-' + t).classList.add('active'); render(); }
+function setTag(g) { S.tag = g; render(); }
+function upvote(id) { const p = S.posts.find(x => x.id === id); p.upOn = !p.upOn; p.up += p.upOn ? 1 : -1; render(); }
+function flagFluff(id) {
+  const p = S.posts.find(x => x.id === id); if (p.fluffOn) return;
+  p.fluffOn = true; p.fluff++;
+  if (p.fluff >= 3) { p.feed = 'General'; p.moved = true; toast('3 fluff flags reached — moved to General feed.'); }
+  else toast(`Flagged as fluff (${p.fluff}/3 votes to move to General).`);
   render();
+}
+function toggleNote(id) { document.getElementById('cmp-' + id).classList.toggle('open'); }
+function saveNote(id) {
+  const v = document.getElementById('ni-' + id).value.trim(); if (!v) return;
+  S.posts.find(x => x.id === id).notes.push({ by: 'You (Peer Reviewer)', txt: v, help: 1, ok: true });
+  toast('Community Note attached.'); render();
+}
+function helpNote(id, i) { const n = S.posts.find(x => x.id === id).notes[i]; if (!n.ok) { n.ok = true; n.help++; render(); } }
+function openModal() { document.getElementById('in-feed').value = S.tab; document.getElementById('modal').classList.add('open'); }
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function addPost() {
+  const feed = document.getElementById('in-feed').value, tag = document.getElementById('in-tag').value;
+  const title = document.getElementById('in-title').value.trim(), body = document.getElementById('in-body').value.trim();
+  if (!title || !body) return toast('Enter both headline and details.');
+  if (feed === 'Technical' && S.used >= S.limit) return toast('Weekly Technical quota reached (2/2).');
+  if (feed === 'Technical') S.used++;
+  S.posts.unshift({ id: Date.now(), feed, tag, author: 'You', role: 'Verified Member', ini: 'YO', time: 'Just now', title, body, up: 1, upOn: true, fluff: 0, fluffOn: false, moved: false, notes: [] });
+  document.getElementById('in-title').value = ''; document.getElementById('in-body').value = '';
+  closeModal(); setTab(feed); toast('Published to ' + feed);
+}
+function render() {
+  ['Technical', 'Jobs', 'General'].forEach(t => document.getElementById('cnt-' + t).textContent = S.posts.filter(p => p.feed === t).length);
+  document.getElementById('feed-title').textContent = S.tab + ' Feed';
+  document.getElementById('feed-sub').textContent = DESC[S.tab];
+  document.getElementById('q-used').textContent = S.used;
+  const bar = document.getElementById('q-bar'); bar.style.width = (S.used / S.limit * 100) + '%'; bar.classList.toggle('full', S.used >= S.limit);
+  document.getElementById('tags').innerHTML = TAGS.map(g => {
+    const c = S.posts.filter(p => p.feed === S.tab && (g === 'All' || p.tag === g)).length;
+    return `<button class="tag-btn ${S.tag === g ? 'active' : ''}" onclick="setTag('${g}')"><span>${g}</span><span>${c}</span></button>`;
+  }).join('');
+  const list = S.posts.filter(p => p.feed === S.tab && (S.tag === 'All' || p.tag === S.tag));
+  document.getElementById('posts').innerHTML = list.length ? list.map(p => `
+    <article class="post">
+      <div class="post-top">
+        <div class="author"><div class="avatar">${p.ini}</div><div><div style="font-weight:600;font-size:0.92rem;">${p.author}</div><div style="font-size:0.78rem;color:var(--muted);">${p.role} • ${p.time}</div></div></div>
+        <div style="display:flex;gap:6px;">${p.moved ? '<span class="pill moved">Moved from Technical</span>' : ''}<span class="pill">${p.tag}</span></div>
+      </div>
+      <h3>${p.title}</h3><p>${p.body}</p>
+      ${p.notes.map((n, i) => `<div class="note"><div class="note-hdr">★ Community Note • ${n.by}</div><div>${n.txt}</div><button class="note-btn" onclick="helpNote(${p.id},${i})">${n.ok ? '✓ Helpful' : 'Mark Helpful'} (${n.help})</button></div>`).join('')}
+      <div class="actions">
+        <button class="act ${p.upOn ? 'on' : ''}" onclick="upvote(${p.id})">▲ ${p.up}</button>
+        ${p.feed === 'Technical' ? `<button class="act" onclick="toggleNote(${p.id})">+ Add Community Note</button><button class="act fluff" onclick="flagFluff(${p.id})">⚑ Flag as Fluff (${p.fluff}/3)</button>` : ''}
+      </div>
+      ${p.feed === 'Technical' ? `<div class="composer" id="cmp-${p.id}"><textarea id="ni-${p.id}" rows="2" placeholder="Add verified context or correction..."></textarea><div style="text-align:right;"><button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="saveNote(${p.id})">Attach Note</button></div></div>` : ''}
+    </article>`).join('') : `<div class="card" style="text-align:center;color:var(--muted);">No posts in ${S.tab} for this tag yet.</div>`;
+}
+render();
 </script>
 </body>
 </html>
