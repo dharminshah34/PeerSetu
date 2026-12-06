@@ -5,72 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PeerSetu — Signal Over Noise</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 36'%3E%3Ccircle cx='11' cy='7.5' r='3.5' fill='%230284c7'/%3E%3Ccircle cx='33' cy='7.5' r='3.5' fill='%23f59e0b'/%3E%3Cpath d='M6 31V20c0-3.5 2.2-6 5.5-6 3 0 5.2 2.2 10.5 5.5M38 31V20c0-3.5-2.2-6-5.5-6-3 0-5.2 2.2-10.5 5.5' stroke='%230284c7' stroke-width='3.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M13 18.5c2.6-4.2 5.6-6.2 9-6.2s6.4 2 9 6.2' stroke='%230ea5e9' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
-  <style>
-    :root {
-      --bg: #ffffff; --subtle: #f8fafc; --hover: #f1f5f9; --border: #e2e8f0;
-      --text: #0f172a; --sub: #334155; --muted: #64748b;
-      --blue: #0284c7; --blue-bg: #e0f2fe;
-      --amber: #b45309; --amber-bg: #fffbeb; --amber-bd: #fde68a;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
-    header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
-    .nav { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: center; gap: 10px; font-size: 1.3rem; font-weight: 800; cursor: pointer; }
-    .brand span { color: var(--blue); }
-    .tabs { display: flex; gap: 4px; background: var(--subtle); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
-    .tab { background: none; border: none; color: var(--muted); padding: 7px 14px; border-radius: 7px; font-size: 0.9rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px; }
-    .tab.active { background: #fff; color: var(--blue); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-    .badge { font-size: 0.74rem; background: #e2e8f0; color: var(--sub); padding: 1px 7px; border-radius: 99px; }
-    .tab.active .badge { background: var(--blue-bg); color: var(--blue); }
-    .btn { background: var(--blue); color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
-    .btn:hover { background: #0369a1; }
-    .btn-ghost { background: #fff; border: 1px solid var(--border); color: var(--sub); padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
-    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; display: grid; grid-template-columns: 230px 1fr 260px; gap: 22px; align-items: start; }
-    @media (max-width: 920px) { .wrap { grid-template-columns: 1fr; } }
-    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    .label-sm { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; margin-bottom: 10px; }
-    .tag-btn { width: 100%; background: none; border: none; color: var(--sub); padding: 8px 10px; border-radius: 8px; font-size: 0.88rem; cursor: pointer; display: flex; justify-content: space-between; margin-bottom: 2px; }
-    .tag-btn:hover { background: var(--hover); }
-    .tag-btn.active { background: var(--blue-bg); color: var(--blue); font-weight: 600; }
-    .bar-bg { height: 8px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin: 8px 0; }
-    .bar-fill { height: 100%; background: var(--blue); transition: width 0.25s; }
-    .bar-fill.full { background: #f59e0b; }
-    .post { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
-    .post-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-    .author { display: flex; align-items: center; gap: 10px; }
-    .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--blue-bg); color: var(--blue); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.84rem; }
-    .pill { font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--blue-bg); color: var(--blue); height: fit-content; }
-    .pill.moved { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
-    .post h3 { font-size: 1.04rem; margin-bottom: 6px; }
-    .post p { font-size: 0.92rem; color: var(--sub); margin-bottom: 12px; }
-    .note { background: var(--amber-bg); border: 1px solid var(--amber-bd); border-radius: 9px; padding: 11px 13px; margin-bottom: 12px; font-size: 0.85rem; color: #78350f; }
-    .note-hdr { font-weight: 700; color: var(--amber); font-size: 0.78rem; margin-bottom: 4px; }
-    .note-btn { margin-top: 6px; background: #fff; border: 1px solid var(--amber-bd); color: var(--amber); padding: 2px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 600; cursor: pointer; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
-    .act { background: #fff; border: 1px solid var(--border); color: var(--sub); padding: 5px 10px; border-radius: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
-    .act:hover { background: var(--hover); }
-    .act.on { border-color: var(--blue); color: var(--blue); background: var(--blue-bg); }
-    .act.fluff:hover { border-color: #f59e0b; color: var(--amber); background: var(--amber-bg); }
-    .composer { display: none; flex-direction: column; gap: 8px; margin-top: 10px; }
-    .composer.open { display: flex; }
-    textarea, input, select { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 0.88rem; }
-    .rule { font-size: 0.83rem; color: var(--muted); padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
-    .rule:last-child { border: none; margin: 0; padding: 0; }
-    .rule strong { color: var(--text); display: block; }
-    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.45); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
-    .modal-bg.open { display: flex; }
-    .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 500px; padding: 20px; }
-    .fg { margin-bottom: 12px; }
-    .fg label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--sub); margin-bottom: 4px; }
-    .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 11px 16px; border-radius: 9px; font-size: 0.86rem; font-weight: 600; opacity: 0; transition: 0.2s; pointer-events: none; z-index: 200; }
-    .toast.show { opacity: 1; }
-  </style>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 <header>
   <div class="nav">
-    <div class="brand" onclick="setTab('Technical')">
+    <div class="brand" id="brand-home">
       <svg width="40" height="32" viewBox="0 0 48 38" fill="none" xmlns="http://www.w3.org/2000/svg">
         <circle cx="12" cy="7.5" r="3.6" fill="#0284c7"/>
         <circle cx="36" cy="7.5" r="3.6" fill="#f59e0b"/>
@@ -83,12 +23,18 @@
       </svg>
       <div>Peer<span>Setu</span></div>
     </div>
+
     <div class="tabs">
-      <button class="tab active" id="tab-Technical" onclick="setTab('Technical')">Technical <span class="badge" id="cnt-Technical">0</span></button>
-      <button class="tab" id="tab-Jobs" onclick="setTab('Jobs')">Jobs <span class="badge" id="cnt-Jobs">0</span></button>
-      <button class="tab" id="tab-General" onclick="setTab('General')">General <span class="badge" id="cnt-General">0</span></button>
+      <button class="tab active" data-tab="Technical">Technical <span class="badge" id="cnt-Technical">0</span></button>
+      <button class="tab" data-tab="Jobs">Jobs <span class="badge" id="cnt-Jobs">0</span></button>
+      <button class="tab" data-tab="General">General <span class="badge" id="cnt-General">0</span></button>
     </div>
-    <button class="btn" onclick="openModal()">+ New Post</button>
+
+    <div class="nav-right">
+      <div id="user-pill" class="user-pill" style="display:none;"></div>
+      <button class="btn-ghost" id="btn-auth">Sign In</button>
+      <button class="btn" id="btn-new-post">+ New Post</button>
+    </div>
   </div>
 </header>
 
@@ -100,18 +46,18 @@
     </div>
     <div class="card">
       <div class="label-sm">Weekly Technical Quota</div>
-      <div style="font-weight:700;font-size:0.9rem;"><span id="q-used">1</span> / 2 posts used</div>
-      <div class="bar-bg"><div class="bar-fill" id="q-bar" style="width:50%"></div></div>
-      <div style="font-size:0.79rem;color:var(--muted);">Capped at 2 Technical posts/week to reward depth. Jobs & General are unlimited.</div>
+      <div class="quota-num"><span id="q-used">0</span> / 2 posts used</div>
+      <div class="bar-bg"><div class="bar-fill" id="q-bar" style="width:0%"></div></div>
+      <div class="muted-xs" id="q-note">Sign in to track your weekly Technical post allowance. Jobs & General remain unlimited.</div>
     </div>
   </aside>
 
   <section>
-    <div style="margin-bottom:14px;">
-      <h2 id="feed-title" style="font-size:1.18rem;">Technical Feed</h2>
-      <div id="feed-sub" style="font-size:0.85rem;color:var(--muted);"></div>
+    <div class="feed-hdr">
+      <h2 id="feed-title">Technical Feed</h2>
+      <div id="feed-sub" class="muted-sm"></div>
     </div>
-    <div id="posts"></div>
+    <div id="posts"><div class="card muted-center">Loading live feed...</div></div>
   </section>
 
   <aside>
@@ -119,101 +65,61 @@
       <div class="label-sm">How PeerSetu Stays Clean</div>
       <div class="rule"><strong>1. Strict Feed Separation</strong>Hiring belongs in Jobs. Career updates belong in General.</div>
       <div class="rule"><strong>2. Community Notes</strong>Peers attach verified context or corrections directly to Technical posts.</div>
-      <div class="rule"><strong>3. Fluff Auto-Routing</strong>3 fluff flags automatically move a Technical post into General.</div>
+      <div class="rule"><strong>3. Fluff Auto-Routing</strong>3 unique peer flags automatically move a Technical post into General.</div>
     </div>
   </aside>
 </main>
 
-<div class="modal-bg" id="modal">
+<!-- Create Post Modal -->
+<div class="modal-bg" id="post-modal">
   <div class="modal">
-    <h3 style="margin-bottom:12px;">Create a Post</h3>
-    <div class="fg"><label>Feed</label><select id="in-feed"><option value="Technical">Technical (Counts toward 2/week quota)</option><option value="Jobs">Jobs</option><option value="General">General</option></select></div>
-    <div class="fg"><label>Domain Tag</label><select id="in-tag"><option>Finance & Tax</option><option>Engineering</option><option>Product & Growth</option><option>Operations</option></select></div>
-    <div class="fg"><label>Headline</label><input id="in-title" placeholder="Share a concrete takeaway..." /></div>
-    <div class="fg"><label>Details</label><textarea id="in-body" rows="4" placeholder="Numbers, trade-offs, or specifics..."></textarea></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;">
-      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn" onclick="addPost()">Publish</button>
+    <h3>Create a Post</h3>
+    <div class="fg"><label>Feed</label>
+      <select id="in-feed">
+        <option value="Technical">Technical (Counts toward 2/week quota)</option>
+        <option value="Jobs">Jobs (Hiring & Referrals)</option>
+        <option value="General">General (Milestones & Discussions)</option>
+      </select>
+    </div>
+    <div class="fg"><label>Domain Tag</label>
+      <select id="in-tag">
+        <option>Finance & Tax</option>
+        <option>Engineering</option>
+        <option>Product & Growth</option>
+        <option>Operations</option>
+      </select>
+    </div>
+    <div class="fg"><label>Headline</label><input id="in-title" placeholder="Share a concrete takeaway or role..." /></div>
+    <div class="fg"><label>Details</label><textarea id="in-body" rows="4" placeholder="Numbers, trade-offs, compensation band, or specifics..."></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-close-post">Cancel</button>
+      <button class="btn" id="btn-publish">Publish</button>
     </div>
   </div>
 </div>
+
+<!-- Auth Modal -->
+<div class="modal-bg" id="auth-modal">
+  <div class="modal">
+    <h3 id="auth-title">Sign in to PeerSetu</h3>
+    <div class="auth-switch">
+      <button class="auth-tab active" data-mode="signin">Sign In</button>
+      <button class="auth-tab" data-mode="signup">Create Account</button>
+    </div>
+    <div id="signup-fields" style="display:none;">
+      <div class="fg"><label>Full Name</label><input id="auth-name" placeholder="e.g., Dharmin Shah" /></div>
+      <div class="fg"><label>Role & Company / Domain</label><input id="auth-headline" placeholder="e.g., Chartered Accountant • Finance Controllership" /></div>
+    </div>
+    <div class="fg"><label>Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
+    <div class="fg"><label>Password</label><input type="password" id="auth-pass" placeholder="Min 6 characters" /></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-close-auth">Cancel</button>
+      <button class="btn" id="btn-submit-auth">Continue</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
-
-<script>
-const S = {
-  tab: 'Technical', tag: 'All', used: 1, limit: 2,
-  posts: [
-    { id: 1, feed: 'Technical', tag: 'Finance & Tax', author: 'Rohan Kulkarni', role: 'VP Finance • SaaS (Mumbai)', ini: 'RK', time: '2h ago', title: 'Reconciling multi-currency Stripe + Razorpay settlements without breaking GST filings', body: 'We moved from manual Excel VLOOKUPs to an automated ledger mapping table keyed on payout_id. Separate FX gain/loss entries at settlement date rather than invoice date so GSTR-1 and books never drift.', up: 42, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [{ by: 'Meera Nair, CA', txt: 'Verified: Under Rule 34 of CGST Rules, taxable value uses the RBI reference rate on the time of supply date, so booking FX variance at settlement keeps GSTR-1 compliant.', help: 19, ok: false }] },
-    { id: 2, feed: 'Technical', tag: 'Engineering', author: 'Ananya Deshmukh', role: 'Staff Backend Engineer • FinTech', ini: 'AD', time: '5h ago', title: 'Why we replaced Redis Pub/Sub with Postgres LISTEN/NOTIFY for low-volume webhooks', body: 'At ~400 events/min, running a separate Redis cluster just for worker triggers was overkill. Moving to Postgres LISTEN/NOTIFY + an outbox table cut infra costs by $180/mo and eliminated dual-write bugs.', up: 67, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [] },
-    { id: 3, feed: 'Technical', tag: 'Product & Growth', author: 'Vikramjit S.', role: 'Founder • Stealth', ini: 'VS', time: '3h ago', title: 'I rejected a 2 Cr funding offer yesterday. Here is why hustle beats capital.', body: 'Everyone chases valuations. Nobody chases waking up at 4:30 AM and believing in yourself. Agree? Comment "HUSTLE" below and I will DM you my morning routine.', up: 4, upOn: false, fluff: 2, fluffOn: false, moved: false, notes: [] },
-    { id: 4, feed: 'Jobs', tag: 'Finance & Tax', author: 'Neha Verma', role: 'Head of Controllership • Series C', ini: 'NV', time: '4h ago', title: 'Hiring: Senior Financial Accountant (Mumbai / Hybrid) — ₹28–36 LPA + ESOPs', body: 'Looking for a qualified CA with 4–6 years in statutory audit + SaaS/media controllership. Direct report to Controller. No agency spam.', up: 29, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [] },
-    { id: 5, feed: 'General', tag: 'Operations', author: 'Siddharth Rao', role: 'Ops Lead • Logistics', ini: 'SR', time: '1d ago', title: 'Wrapped up 5 years at the same company today — grateful for the team', body: 'Joined as employee #14 and watched ops scale across 11 cities. Taking two weeks off before starting the next chapter.', up: 53, upOn: false, fluff: 0, fluffOn: false, moved: false, notes: [] }
-  ]
-};
-const DESC = {
-  Technical: 'Deep domain discussions, architecture teardowns, and practitioner playbooks.',
-  Jobs: 'Direct hiring posts, transparent comp bands, and verified referrals.',
-  General: 'Career milestones, reflections, and broader industry conversations.'
-};
-const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
-
-function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2800); }
-function setTab(t) { S.tab = t; document.querySelectorAll('.tab').forEach(b => b.classList.remove('active')); document.getElementById('tab-' + t).classList.add('active'); render(); }
-function setTag(g) { S.tag = g; render(); }
-function upvote(id) { const p = S.posts.find(x => x.id === id); p.upOn = !p.upOn; p.up += p.upOn ? 1 : -1; render(); }
-function flagFluff(id) {
-  const p = S.posts.find(x => x.id === id); if (p.fluffOn) return;
-  p.fluffOn = true; p.fluff++;
-  if (p.fluff >= 3) { p.feed = 'General'; p.moved = true; toast('3 fluff flags reached — moved to General feed.'); }
-  else toast(`Flagged as fluff (${p.fluff}/3 votes to move to General).`);
-  render();
-}
-function toggleNote(id) { document.getElementById('cmp-' + id).classList.toggle('open'); }
-function saveNote(id) {
-  const v = document.getElementById('ni-' + id).value.trim(); if (!v) return;
-  S.posts.find(x => x.id === id).notes.push({ by: 'You (Peer Reviewer)', txt: v, help: 1, ok: true });
-  toast('Community Note attached.'); render();
-}
-function helpNote(id, i) { const n = S.posts.find(x => x.id === id).notes[i]; if (!n.ok) { n.ok = true; n.help++; render(); } }
-function openModal() { document.getElementById('in-feed').value = S.tab; document.getElementById('modal').classList.add('open'); }
-function closeModal() { document.getElementById('modal').classList.remove('open'); }
-function addPost() {
-  const feed = document.getElementById('in-feed').value, tag = document.getElementById('in-tag').value;
-  const title = document.getElementById('in-title').value.trim(), body = document.getElementById('in-body').value.trim();
-  if (!title || !body) return toast('Enter both headline and details.');
-  if (feed === 'Technical' && S.used >= S.limit) return toast('Weekly Technical quota reached (2/2).');
-  if (feed === 'Technical') S.used++;
-  S.posts.unshift({ id: Date.now(), feed, tag, author: 'You', role: 'Verified Member', ini: 'YO', time: 'Just now', title, body, up: 1, upOn: true, fluff: 0, fluffOn: false, moved: false, notes: [] });
-  document.getElementById('in-title').value = ''; document.getElementById('in-body').value = '';
-  closeModal(); setTab(feed); toast('Published to ' + feed);
-}
-function render() {
-  ['Technical', 'Jobs', 'General'].forEach(t => document.getElementById('cnt-' + t).textContent = S.posts.filter(p => p.feed === t).length);
-  document.getElementById('feed-title').textContent = S.tab + ' Feed';
-  document.getElementById('feed-sub').textContent = DESC[S.tab];
-  document.getElementById('q-used').textContent = S.used;
-  const bar = document.getElementById('q-bar'); bar.style.width = (S.used / S.limit * 100) + '%'; bar.classList.toggle('full', S.used >= S.limit);
-  document.getElementById('tags').innerHTML = TAGS.map(g => {
-    const c = S.posts.filter(p => p.feed === S.tab && (g === 'All' || p.tag === g)).length;
-    return `<button class="tag-btn ${S.tag === g ? 'active' : ''}" onclick="setTag('${g}')"><span>${g}</span><span>${c}</span></button>`;
-  }).join('');
-  const list = S.posts.filter(p => p.feed === S.tab && (S.tag === 'All' || p.tag === S.tag));
-  document.getElementById('posts').innerHTML = list.length ? list.map(p => `
-    <article class="post">
-      <div class="post-top">
-        <div class="author"><div class="avatar">${p.ini}</div><div><div style="font-weight:600;font-size:0.92rem;">${p.author}</div><div style="font-size:0.78rem;color:var(--muted);">${p.role} • ${p.time}</div></div></div>
-        <div style="display:flex;gap:6px;">${p.moved ? '<span class="pill moved">Moved from Technical</span>' : ''}<span class="pill">${p.tag}</span></div>
-      </div>
-      <h3>${p.title}</h3><p>${p.body}</p>
-      ${p.notes.map((n, i) => `<div class="note"><div class="note-hdr">★ Community Note • ${n.by}</div><div>${n.txt}</div><button class="note-btn" onclick="helpNote(${p.id},${i})">${n.ok ? '✓ Helpful' : 'Mark Helpful'} (${n.help})</button></div>`).join('')}
-      <div class="actions">
-        <button class="act ${p.upOn ? 'on' : ''}" onclick="upvote(${p.id})">▲ ${p.up}</button>
-        ${p.feed === 'Technical' ? `<button class="act" onclick="toggleNote(${p.id})">+ Add Community Note</button><button class="act fluff" onclick="flagFluff(${p.id})">⚑ Flag as Fluff (${p.fluff}/3)</button>` : ''}
-      </div>
-      ${p.feed === 'Technical' ? `<div class="composer" id="cmp-${p.id}"><textarea id="ni-${p.id}" rows="2" placeholder="Add verified context or correction..."></textarea><div style="text-align:right;"><button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="saveNote(${p.id})">Attach Note</button></div></div>` : ''}
-    </article>`).join('') : `<div class="card" style="text-align:center;color:var(--muted);">No posts in ${S.tab} for this tag yet.</div>`;
-}
-render();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
