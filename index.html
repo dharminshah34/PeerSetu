@@ -24,21 +24,22 @@
       <div>Peer<span>Setu</span></div>
     </div>
 
-    <div class="tabs">
+    <div class="tabs" id="feed-tabs">
       <button class="tab active" data-tab="Technical">Technical <span class="badge" id="cnt-Technical">0</span></button>
       <button class="tab" data-tab="Jobs">Jobs <span class="badge" id="cnt-Jobs">0</span></button>
       <button class="tab" data-tab="General">General <span class="badge" id="cnt-General">0</span></button>
     </div>
 
     <div class="nav-right">
-      <div id="user-pill" class="user-pill" style="display:none;"></div>
+      <button class="user-pill" id="user-pill" style="display:none;"></button>
       <button class="btn-ghost" id="btn-auth">Sign In</button>
       <button class="btn" id="btn-new-post">+ New Post</button>
     </div>
   </div>
 </header>
 
-<main class="wrap">
+<!-- Feed View -->
+<main class="wrap" id="feed-view">
   <aside>
     <div class="card">
       <div class="label-sm">Domain Tags</div>
@@ -70,11 +71,19 @@
   </aside>
 </main>
 
-<!-- Create Post Modal -->
+<!-- LinkedIn-Style Profile View -->
+<main class="profile-wrap" id="profile-view" style="display:none;">
+  <div class="profile-top-bar">
+    <button class="btn-ghost" id="btn-back-feed">← Back to Feeds</button>
+  </div>
+  <div id="profile-content"></div>
+</main>
+
+<!-- Create / Edit Post Modal -->
 <div class="modal-bg" id="post-modal">
   <div class="modal">
-    <h3>Create a Post</h3>
-    <div class="fg"><label>Feed</label>
+    <h3 id="post-modal-title">Create a Post</h3>
+    <div class="fg" id="post-feed-group"><label>Feed</label>
       <select id="in-feed">
         <option value="Technical">Technical (Counts toward 2/week quota)</option>
         <option value="Jobs">Jobs (Hiring & Referrals)</option>
@@ -98,6 +107,55 @@
   </div>
 </div>
 
+<!-- Edit Profile Modal -->
+<div class="modal-bg" id="profile-edit-modal">
+  <div class="modal">
+    <h3>Edit Profile</h3>
+    <div class="fg"><label>Full Name</label><input id="ed-name" /></div>
+    <div class="fg"><label>Headline</label><input id="ed-headline" placeholder="e.g., Senior Financial Accountant • Controllership" /></div>
+    <div class="fg"><label>Location</label><input id="ed-location" placeholder="e.g., Mumbai, India" /></div>
+    <div class="fg"><label>Credentials / Designations</label><input id="ed-credentials" placeholder="e.g., Chartered Accountant (CA)" /></div>
+    <div class="fg"><label>About</label><textarea id="ed-about" rows="3" placeholder="Share your domain focus, experience, and areas where peers can reach out..."></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-close-profile-edit">Cancel</button>
+      <button class="btn" id="btn-save-profile">Save Profile</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Experience Modal -->
+<div class="modal-bg" id="exp-modal">
+  <div class="modal">
+    <h3>Add Experience</h3>
+    <div class="fg"><label>Role / Title</label><input id="exp-title" placeholder="e.g., Senior Financial Accountant" /></div>
+    <div class="fg"><label>Organization</label><input id="exp-org" placeholder="e.g., Netflix" /></div>
+    <div class="fg"><label>Period</label><input id="exp-period" placeholder="e.g., 2024 – Present" /></div>
+    <div class="fg"><label>Key Highlights</label><textarea id="exp-summary" rows="3" placeholder="Controllership, audit, systems, or team scope..."></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-close-exp">Cancel</button>
+      <button class="btn" id="btn-save-exp">Add Role</button>
+    </div>
+  </div>
+</div>
+
+<!-- Verify Work Domain Modal -->
+<div class="modal-bg" id="verify-modal">
+  <div class="modal">
+    <h3>Verify Work / Professional Domain</h3>
+    <p class="muted-sm" style="margin-bottom:12px;">Enter your work or professional email (e.g., <code>name@company.com</code> or <code>name@icai.org</code>) to display a verified domain badge on your profile and posts.</p>
+    <div class="fg"><label>Work Email</label><input type="email" id="ver-email" placeholder="you@company.com" /></div>
+    <div style="margin-bottom:12px;">
+      <button class="btn-ghost" id="btn-send-code">Generate 6-Digit Code</button>
+      <div id="ver-code-hint" class="code-box" style="display:none;"></div>
+    </div>
+    <div class="fg"><label>6-Digit Verification Code</label><input id="ver-code" placeholder="Enter 6-digit code" maxlength="6" /></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-close-verify">Close</button>
+      <button class="btn" id="btn-confirm-code">Verify Domain</button>
+    </div>
+  </div>
+</div>
+
 <!-- Auth Modal -->
 <div class="modal-bg" id="auth-modal">
   <div class="modal">
@@ -108,7 +166,7 @@
     </div>
     <div id="signup-fields" style="display:none;">
       <div class="fg"><label>Full Name</label><input id="auth-name" placeholder="e.g., Dharmin Shah" /></div>
-      <div class="fg"><label>Role & Company / Domain</label><input id="auth-headline" placeholder="e.g., Chartered Accountant • Finance Controllership" /></div>
+      <div class="fg"><label>Role & Domain</label><input id="auth-headline" placeholder="e.g., Chartered Accountant • Finance Controllership" /></div>
     </div>
     <div class="fg"><label>Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
     <div class="fg"><label>Password</label><input type="password" id="auth-pass" placeholder="Min 6 characters" /></div>
