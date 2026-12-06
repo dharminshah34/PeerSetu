@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PeerSetu — High-Signal Professional Networking</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #0b1120;
+      color: #f8fafc;
+      line-height: 1.6;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 28px 0;
+      border-bottom: 1px solid #1e293b;
+    }
+    .logo { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+    .logo span { color: #38bdf8; }
+    .badge {
+      font-size: 0.78rem;
+      background: #1e293b;
+      color: #38bdf8;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid #334155;
+    }
+    .hero { text-align: center; padding: 84px 0 64px; }
+    .hero h1 {
+      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 20px;
+    }
+    .hero p {
+      font-size: 1.15rem;
+      color: #94a3b8;
+      max-width: 620px;
+      margin: 0 auto 36px;
+    }
+    .waitlist-form {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    .waitlist-form input {
+      flex: 1;
+      min-width: 240px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 1rem;
+      outline: none;
+    }
+    .waitlist-form input:focus { border-color: #38bdf8; }
+    .waitlist-form button {
+      padding: 14px 24px;
+      border-radius: 8px;
+      border: none;
+      background: #38bdf8;
+      color: #0b1120;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .waitlist-form button:hover { background: #7dd3fc; }
+    #status {
+      margin-top: 14px;
+      font-size: 0.92rem;
+      color: #4ade80;
+      min-height: 22px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 20px;
+      padding: 20px 0 80px;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 26px;
+    }
+    .card h3 { font-size: 1.1rem; margin-bottom: 10px; color: #f8fafc; }
+    .card p { font-size: 0.95rem; color: #94a3b8; }
+    footer {
+      text-align: center;
+      padding: 28px 0;
+      border-top: 1px solid #1e293b;
+      color: #64748b;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">Peer<span>Setu</span></div>
+      <div class="badge">Early Access Waitlist</div>
+    </header>
+
+    <section class="hero">
+      <h1>Real business &amp; technical insights.<br />Zero motivational fluff.</h1>
+      <p>
+        PeerSetu is a structured professional network built for practitioners who want to learn,
+        hire, and connect—without scrolling through engagement bait.
+      </p>
+
+      <form class="waitlist-form" id="waitlistForm">
+        <input type="email" id="emailInput" placeholder="Enter your work email" required />
+        <button type="submit">Join Early Access</button>
+      </form>
+      <div id="status"></div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>3 Dedicated Feeds</h3>
+        <p>
+          <strong>Technical</strong>, <strong>Jobs</strong>, and <strong>General</strong> live in
+          separate tabs—so career milestones and hiring posts never clutter deep domain discussions.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Community Notes Moderation</h3>
+        <p>
+          Peers can attach verified context to technical posts and vote to move disguised
+          motivational fluff back into the General feed.
+        </p>
+      </div>
+      <div class="card">
+        <h3>Quality Over Volume</h3>
+        <p>
+          Weekly limits on Technical posts plus Industry &amp; Domain tags keep the signal high and
+          reward real operators over loud influencers.
+        </p>
+      </div>
+    </section>
+
+    <footer>&copy; 2026 PeerSetu. Built for high-signal professionals.</footer>
+  </div>
+
+  <script>
+    document.getElementById("waitlistForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      const email = document.getElementById("emailInput").value;
+      document.getElementById("status").textContent =
+        "You're on the list! We'll reach out to " + email + " when invites open.";
+      document.getElementById("emailInput").value = "";
+    });
+  </script>
+</body>
+</html>
