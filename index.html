@@ -137,7 +137,24 @@
     </div>
   </div>
 </div>
-
+<!-- Upload CV (PDF) Modal -->
+<div class="modal-bg" id="cv-modal">
+  <div class="modal" style="max-width:580px;">
+    <h3>Import Experience from CV (PDF)</h3>
+    <p class="muted-sm" style="margin-bottom:12px;">Upload a PDF resume to extract <strong>Company</strong>, <strong>Profile / Role</strong>, and <strong>Period</strong>. Review and edit any row before saving.</p>
+    <div class="fg">
+      <label>Select CV (PDF, max 5 MB)</label>
+      <input type="file" id="cv-file" accept="application/pdf,.pdf" />
+    </div>
+    <div id="cv-status" class="muted-xs" style="margin-bottom:10px;"></div>
+    <div id="cv-parsed-list" class="cv-list"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-add-cv-row" style="display:none;">+ Add Row</button>
+      <button class="btn-ghost" id="btn-close-cv">Cancel</button>
+      <button class="btn" id="btn-save-cv-exp" disabled>Save Roles to Profile</button>
+    </div>
+  </div>
+</div>
 <!-- Verify Work Domain Modal -->
 <div class="modal-bg" id="verify-modal">
   <div class="modal">
