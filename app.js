@@ -494,39 +494,32 @@ async function handleAuthSubmit() {
   const btn = document.getElementById('btn-submit-auth');
   btn.disabled = true;
 
-  if (state.authMode === 'signup') {
-    const fullName = document.getElementById('auth-name').value.trim();
-    const headline = document.getElementById('auth-headline').value.trim() || 'Member • PeerSetu';
-    if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
+ if (state.authMode === 'signup') {
+      const fullName = document.getElementById('auth-name').value.trim();
+      const headline = document.getElementById('auth-headline').value.trim() || 'Member • PeerSetu';
+      if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
 
-    const { data: authData, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName, headline } }
-    });
-    btn.disabled = false;
-    if (error) return toast(error.message);
+      const { data: authData, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName, headline } }
+      });
+      btn.disabled = false;
+      if (error) return toast(error.message);
 
-    if (authData?.session) {
-      await syncUser(authData.session);
-      await loadData();
+      if (authData?.session) {
+        await syncUser(authData.session);
+        await loadData();
+      }
       document.getElementById('onboard-cv-file').value = '';
       document.getElementById('onboard-cv-status').textContent = '';
       document.getElementById('onboard-cv-preview').innerHTML = '';
       document.getElementById('btn-apply-onboard-cv').disabled = true;
+      document.getElementById('auth-modal').classList.add('open');
       showAuthStep('cv');
-    } else {
-      document.getElementById('auth-modal').classList.remove('open');
-      toast('Account created! Check your email to confirm and sign in.');
+      toast('Account created! Optionally upload your CV below.');
+      return;
     }
-  } else {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    btn.disabled = false;
-    if (error) return toast(error.message);
-    document.getElementById('auth-modal').classList.remove('open');
-    toast('Signed in.');
-  }
-}
 
 async function publishOrUpdatePost() {
   if (!requireAuth()) return;
