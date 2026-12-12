@@ -520,7 +520,17 @@ async function handleAuthSubmit() {
       toast('Account created! Optionally upload your CV below.');
       return;
     }
+const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+    if (error) return toast(error.message);
 
+    if (authData?.session) {
+      await syncUser(authData.session);
+      await loadData();
+    }
+    closeAuthModal();
+    toast('Signed in!');
+  }
 async function publishOrUpdatePost() {
   if (!requireAuth()) return;
   const tag = document.getElementById('in-tag').value;
