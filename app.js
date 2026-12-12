@@ -11,9 +11,6 @@ const DESC = {
 };
 const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
 
-const PERIOD_REGEX = /\b((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}|\d{1,2}\/\d{4}|\b20\d{2}|\b19\d{2})\s*(?:-|–|—|to)\s*((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}|\d{1,2}\/\d{4}|20\d{2}|19\d{2}|Present|Current|Now)\b/i;
-const ROLE_HINTS = /\b(engineer|developer|accountant|controller|analyst|manager|lead|director|vp|head|founder|consultant|architect|specialist|associate|intern|auditor|designer|product|operations|finance|tax)\b/i;
-
 const state = {
   user: null,
   profile: null,
@@ -29,6 +26,8 @@ const state = {
   experiences: [],
   techUsedThisWeek: 0
 };
+
+let onboardParsedCV = { profile: null, experiences: [] };
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -72,6 +71,18 @@ function weekStartISO() {
 function verifiedBadgeHTML(domain) {
   if (!domain) return '';
   return `<span class="verified-badge" title="Verified domain: ${esc(domain)}">✓ ${esc(domain)}</span>`;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.split(',')[1] || '');
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 async function syncUser(session) {
@@ -373,7 +384,7 @@ function renderProfilePage() {
             ${isSelf ? `<button class="link-del" data-action="del-exp" data-id="${e.id}">Remove</button>` : ''}
           </div>
           ${e.summary ? `<div class="exp-sum">${esc(e.summary)}</div>` : ''}
-        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your current and past roles or import from a PDF CV to build out your peer profile.' : 'No experience entries added yet.'}</div>`}
+        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your current and past roles or upload a PDF CV to auto-fill.' : 'No experience entries added yet.'}</div>`}
     </div>
 
     <div class="sec-card">
@@ -439,11 +450,21 @@ function requireAuth() {
   return false;
 }
 
+function showAuthStep(step) {
+  const isCvStep = step === 'cv';
+  document.getElementById('auth-mode-switch').style.display = isCvStep ? 'none' : 'flex';
+  document.getElementById('auth-step-credentials').style.display = isCvStep ? 'none' : 'block';
+  document.getElementById('auth-step-cv').style.display = isCvStep ? 'block' : 'none';
+  document.getElementById('auth-title').textContent = isCvStep
+    ? 'Step 2: Auto-Fill Profile from CV'
+    : (state.authMode === 'signup' ? 'Join PeerSetu' : 'Sign in to PeerSetu');
+}
+
 function openAuthModal(mode = 'signin') {
   state.authMode = mode;
+  showAuthStep('credentials');
   document.querySelectorAll('.auth-tab').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   document.getElementById('signup-fields').style.display = mode === 'signup' ? 'block' : 'none';
-  document.getElementById('auth-title').textContent = mode === 'signup' ? 'Join PeerSetu' : 'Sign in to PeerSetu';
   document.getElementById('auth-modal').classList.add('open');
 }
 
@@ -478,15 +499,26 @@ async function handleAuthSubmit() {
     const headline = document.getElementById('auth-headline').value.trim() || 'Member • PeerSetu';
     if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
 
-    const { error } = await supabase.auth.signUp({
+    const { data: authData, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { full_name: fullName, headline } }
     });
     btn.disabled = false;
     if (error) return toast(error.message);
-    document.getElementById('auth-modal').classList.remove('open');
-    toast('Welcome to PeerSetu!');
+
+    if (authData?.session) {
+      await syncUser(authData.session);
+      await loadData();
+      document.getElementById('onboard-cv-file').value = '';
+      document.getElementById('onboard-cv-status').textContent = '';
+      document.getElementById('onboard-cv-preview').innerHTML = '';
+      document.getElementById('btn-apply-onboard-cv').disabled = true;
+      showAuthStep('cv');
+    } else {
+      document.getElementById('auth-modal').classList.remove('open');
+      toast('Account created! Check your email to confirm and sign in.');
+    }
   } else {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     btn.disabled = false;
@@ -539,119 +571,7 @@ async function publishOrUpdatePost() {
   await loadData();
 }
 
-// --- CV (PDF) Experience Extractor ---
-async function extractTextFromPDF(file) {
-  const pdfjsLib = await import('https://esm.sh/pdfjs-dist@4.8.69/build/pdf.mjs');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://esm.sh/pdfjs-dist@4.8.69/build/pdf.worker.mjs';
-
-  const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-  const lines = [];
-
-  for (let p = 1; p <= pdf.numPages; p++) {
-    const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
-    const linesMap = new Map();
-    for (const item of content.items) {
-      if (!item.str || !item.str.trim()) continue;
-      const y = Math.round(item.transform[5] / 4) * 4;
-      if (!linesMap.has(y)) linesMap.set(y, []);
-      linesMap.get(y).push({ x: item.transform[4], str: item.str.trim() });
-    }
-    const pageLines = Array.from(linesMap.entries())
-      .sort((a, b) => b[0] - a[0])
-      .map(([, parts]) => parts.sort((a, b) => a.x - b.x).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    lines.push(...pageLines);
-  }
-  return lines;
-}
-
-const IGNORE_LINE_REGEX = /^(profile overview|academics|professional experience|entrepreneurial experience|personal details|course\b|year of|education institution|date of birth|languages known|\+|http|linkedin)/i;
-const BULLET_LINE_REGEX = /^\s*[•➤▪■●\-–—*]\s+/;
-const EMAIL_OR_PHONE_REGEX = /@|\+?\d[\d\s\-()]{7,}/;
-
-function cleanRoleAndOrg(raw) {
-  return String(raw || '')
-    .replace(/\s*\|\s*/g, ' • ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 140);
-}
-
-function parseExperiencesFromLines(lines) {
-  const entries = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line || IGNORE_LINE_REGEX.test(line) || EMAIL_OR_PHONE_REGEX.test(line)) continue;
-
-    const match = line.match(PERIOD_REGEX);
-    if (!match) continue;
-
-    // Skip academic/education rows if they happen to match a year range
-    const nearbyContext = `${lines[i - 2] || ''} ${lines[i - 1] || ''} ${line}`.toLowerCase();
-    if (/\b(b\.?com|chartered accountant|icai|university|college|school|bachelor|master|mba)\b/.test(nearbyContext)) {
-      continue;
-    }
-
-    const period = match[0].replace(/\s+/g, ' ').trim();
-
-    // Look backwards for non-bullet, non-heading candidate lines (Company & Role)
-    const candidates = [];
-    for (let k = i - 1; k >= Math.max(0, i - 5); k--) {
-      const prev = lines[k].trim();
-      if (!prev || IGNORE_LINE_REGEX.test(prev) || EMAIL_OR_PHONE_REGEX.test(prev)) break;
-      if (PERIOD_REGEX.test(prev)) break;
-      if (BULLET_LINE_REGEX.test(prev)) continue;
-      candidates.unshift(prev);
-      if (candidates.length === 2) break;
-    }
-
-    let organization = '';
-    let role_title = '';
-
-    if (candidates.length >= 2) {
-      // In CVs like "Company, City" followed by "Role Title"
-      const firstIsOrg = /,\s*[A-Za-z]/.test(candidates[0]) || !ROLE_HINTS.test(candidates[0]);
-      const secondIsRole = ROLE_HINTS.test(candidates[1]);
-      if (firstIsOrg && secondIsRole) {
-        organization = cleanRoleAndOrg(candidates[0]);
-        role_title = cleanRoleAndOrg(candidates[1]);
-      } else {
-        role_title = cleanRoleAndOrg(candidates[0]);
-        organization = cleanRoleAndOrg(candidates[1]);
-      }
-    } else if (candidates.length === 1) {
-      if (ROLE_HINTS.test(candidates[0])) {
-        role_title = cleanRoleAndOrg(candidates[0]);
-      } else {
-        organization = cleanRoleAndOrg(candidates[0]);
-      }
-    }
-
-    // Collect following bullet / description lines as summary (stop before next period or heading)
-    const summaryLines = [];
-    for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
-      const nxt = lines[j].trim();
-      if (!nxt || IGNORE_LINE_REGEX.test(nxt) || PERIOD_REGEX.test(nxt)) break;
-      if (summaryLines.length === 0 && !BULLET_LINE_REGEX.test(nxt) && nxt.length < 110 && !nxt.endsWith(':')) {
-        // Likely the next organization/role header
-        break;
-      }
-      summaryLines.push(nxt.replace(BULLET_LINE_REGEX, '').trim());
-    }
-
-    const summary = summaryLines.join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
-
-    if (organization || role_title || period) {
-      entries.push({ organization, role_title, period, summary });
-    }
-  }
-
-  return entries.length ? entries : [{ organization: '', role_title: '', period: '', summary: '' }];
-}
-
+// --- AI CV Extraction Helpers (Profile Page) ---
 function collectCVRowsFromDOM() {
   return Array.from(document.querySelectorAll('#cv-parsed-list .cv-item')).map(el => ({
     organization: el.querySelector('.cv-org').value.trim(),
@@ -750,6 +670,110 @@ document.querySelectorAll('.auth-tab').forEach(btn => {
 document.getElementById('btn-close-auth').onclick = () => document.getElementById('auth-modal').classList.remove('open');
 document.getElementById('btn-submit-auth').onclick = handleAuthSubmit;
 
+document.getElementById('btn-skip-onboard-cv').onclick = () => {
+  showAuthStep('credentials');
+  document.getElementById('auth-modal').classList.remove('open');
+  toast('Welcome to PeerSetu!');
+};
+
+document.getElementById('onboard-cv-file').onchange = async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    return toast('Please upload a PDF file.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return toast('PDF must be under 5 MB.');
+  }
+
+  const statusEl = document.getElementById('onboard-cv-status');
+  const previewEl = document.getElementById('onboard-cv-preview');
+  const saveBtn = document.getElementById('btn-apply-onboard-cv');
+  statusEl.textContent = 'AI is analyzing your CV...';
+  saveBtn.disabled = true;
+
+  try {
+    const pdfBase64 = await fileToBase64(file);
+    const { data, error } = await supabase.functions.invoke('parse-cv', {
+      body: { pdfBase64 }
+    });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(data.error);
+
+    onboardParsedCV = {
+      profile: data?.profile || {},
+      experiences: Array.isArray(data?.experiences) ? data.experiences : []
+    };
+
+    const p = onboardParsedCV.profile;
+    previewEl.innerHTML = `
+      <div class="cv-item">
+        <div class="cv-item-top"><span>AI Extracted Profile Details</span></div>
+        <div class="fg"><label>Headline</label><input id="ob-headline" value="${esc(p.headline || '')}" /></div>
+        <div class="cv-grid">
+          <div class="fg" style="margin-bottom:0;"><label>Location</label><input id="ob-location" value="${esc(p.location || '')}" /></div>
+          <div class="fg" style="margin-bottom:0;"><label>Credentials</label><input id="ob-credentials" value="${esc(p.credentials || '')}" /></div>
+        </div>
+        <div class="fg" style="margin-top:8px;margin-bottom:0;"><label>About</label><textarea id="ob-about" rows="2">${esc(p.about || '')}</textarea></div>
+      </div>
+      <div class="muted-xs" style="margin-top:8px;">
+        Found <strong>${onboardParsedCV.experiences.length}</strong> experience role(s) to save.
+      </div>
+    `;
+    saveBtn.disabled = false;
+    statusEl.textContent = 'Review your AI-extracted details below and click Save CV to Profile.';
+  } catch (err) {
+    statusEl.textContent = 'Could not read CV automatically—you can skip and update from your Profile page.';
+    toast('CV parse error: ' + err.message);
+  }
+};
+
+document.getElementById('btn-apply-onboard-cv').onclick = async () => {
+  if (!state.user) return toast('Please sign in first.');
+  const btn = document.getElementById('btn-apply-onboard-cv');
+  btn.disabled = true;
+
+  const profileUpdate = {
+    headline: document.getElementById('ob-headline')?.value.trim() || state.profile?.headline || 'Member • PeerSetu',
+    location: document.getElementById('ob-location')?.value.trim() || state.profile?.location || '',
+    credentials: document.getElementById('ob-credentials')?.value.trim() || state.profile?.credentials || '',
+    about: document.getElementById('ob-about')?.value.trim() || state.profile?.about || ''
+  };
+
+  const { error: profErr } = await supabase
+    .from('profiles')
+    .update(profileUpdate)
+    .eq('id', state.user.id);
+
+  if (profErr) {
+    btn.disabled = false;
+    return toast(profErr.message);
+  }
+
+  const validRoles = (onboardParsedCV.experiences || []).filter(r => r.organization && r.role_title && r.period);
+  if (validRoles.length) {
+    const { error: expErr } = await supabase
+      .from('profile_experiences')
+      .insert(validRoles.map(r => ({
+        profile_id: state.user.id,
+        organization: r.organization,
+        role_title: r.role_title,
+        period: r.period,
+        summary: r.summary || ''
+      })));
+    if (expErr) {
+      btn.disabled = false;
+      return toast(expErr.message);
+    }
+  }
+
+  btn.disabled = false;
+  showAuthStep('credentials');
+  document.getElementById('auth-modal').classList.remove('open');
+  toast('Profile and CV experience updated!');
+  await loadData();
+};
+
 document.getElementById('btn-new-post').onclick = () => {
   if (!requireAuth()) return;
   openPostModal(null);
@@ -816,18 +840,29 @@ document.getElementById('cv-file').onchange = async e => {
   }
 
   const statusEl = document.getElementById('cv-status');
-  statusEl.textContent = 'Reading PDF pages...';
+  statusEl.textContent = 'Analyzing PDF with AI...';
+  document.getElementById('btn-save-cv-exp').disabled = true;
+
   try {
-    const lines = await extractTextFromPDF(file);
-    const parsed = parseExperiencesFromLines(lines);
+    const pdfBase64 = await fileToBase64(file);
+    const { data, error } = await supabase.functions.invoke('parse-cv', {
+      body: { pdfBase64 }
+    });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(data.error);
+
+    const parsed = Array.isArray(data?.experiences) && data.experiences.length
+      ? data.experiences
+      : [{ organization: '', role_title: '', period: '', summary: '' }];
+
     renderParsedCVRows(parsed);
     document.getElementById('btn-add-cv-row').style.display = 'inline-block';
-    statusEl.textContent = `Extracted ${parsed.length} role block(s). Review Company, Profile, and Period below before saving.`;
+    statusEl.textContent = `Extracted ${parsed.length} role(s). Review Company, Profile, and Period below before saving.`;
   } catch (err) {
-    statusEl.textContent = 'Could not parse PDF automatically—add rows manually below.';
+    statusEl.textContent = 'AI extraction failed—add rows manually below.';
     renderParsedCVRows([{ organization: '', role_title: '', period: '', summary: '' }]);
     document.getElementById('btn-add-cv-row').style.display = 'inline-block';
-    toast('PDF read issue: ' + err.message);
+    toast('CV parse error: ' + err.message);
   }
 };
 
