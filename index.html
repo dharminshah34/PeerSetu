@@ -137,11 +137,12 @@
     </div>
   </div>
 </div>
-<!-- Upload CV (PDF) Modal -->
+
+<!-- Upload CV (PDF) Modal on Profile Page -->
 <div class="modal-bg" id="cv-modal">
   <div class="modal" style="max-width:580px;">
     <h3>Import Experience from CV (PDF)</h3>
-    <p class="muted-sm" style="margin-bottom:12px;">Upload a PDF resume to extract <strong>Company</strong>, <strong>Profile / Role</strong>, and <strong>Period</strong>. Review and edit any row before saving.</p>
+    <p class="muted-sm" style="margin-bottom:12px;">Upload a PDF resume for AI to extract <strong>Company</strong>, <strong>Profile / Role</strong>, and <strong>Period</strong>. Review and edit any row before saving.</p>
     <div class="fg">
       <label>Select CV (PDF, max 5 MB)</label>
       <input type="file" id="cv-file" accept="application/pdf,.pdf" />
@@ -155,6 +156,7 @@
     </div>
   </div>
 </div>
+
 <!-- Verify Work Domain Modal -->
 <div class="modal-bg" id="verify-modal">
   <div class="modal">
@@ -173,23 +175,43 @@
   </div>
 </div>
 
-<!-- Auth Modal -->
+<!-- Auth + Onboarding CV Modal -->
 <div class="modal-bg" id="auth-modal">
-  <div class="modal">
+  <div class="modal" style="max-width:560px;">
     <h3 id="auth-title">Sign in to PeerSetu</h3>
-    <div class="auth-switch">
+
+    <div class="auth-switch" id="auth-mode-switch">
       <button class="auth-tab active" data-mode="signin">Sign In</button>
       <button class="auth-tab" data-mode="signup">Create Account</button>
     </div>
-    <div id="signup-fields" style="display:none;">
-      <div class="fg"><label>Full Name</label><input id="auth-name" placeholder="e.g., Dharmin Shah" /></div>
-      <div class="fg"><label>Role & Domain</label><input id="auth-headline" placeholder="e.g., Chartered Accountant • Finance Controllership" /></div>
+
+    <div id="auth-step-credentials">
+      <div id="signup-fields" style="display:none;">
+        <div class="fg"><label>Full Name</label><input id="auth-name" placeholder="e.g., Dharmin Shah" /></div>
+        <div class="fg"><label>Role & Domain</label><input id="auth-headline" placeholder="e.g., Chartered Accountant • Finance Controllership" /></div>
+      </div>
+      <div class="fg"><label>Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
+      <div class="fg"><label>Password</label><input type="password" id="auth-pass" placeholder="Min 6 characters" /></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="btn-close-auth">Cancel</button>
+        <button class="btn" id="btn-submit-auth">Continue</button>
+      </div>
     </div>
-    <div class="fg"><label>Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
-    <div class="fg"><label>Password</label><input type="password" id="auth-pass" placeholder="Min 6 characters" /></div>
-    <div class="modal-actions">
-      <button class="btn-ghost" id="btn-close-auth">Cancel</button>
-      <button class="btn" id="btn-submit-auth">Continue</button>
+
+    <div id="auth-step-cv" style="display:none;">
+      <p class="muted-sm" style="margin-bottom:12px;">
+        Account created! Upload your CV (PDF) so AI can update your <strong>Profile details</strong> and <strong>Experience & Roles</strong> automatically, or skip and update later on your Profile page.
+      </p>
+      <div class="fg">
+        <label>Upload CV (PDF, max 5 MB)</label>
+        <input type="file" id="onboard-cv-file" accept="application/pdf,.pdf" />
+      </div>
+      <div id="onboard-cv-status" class="muted-xs" style="margin-bottom:10px;"></div>
+      <div id="onboard-cv-preview"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="btn-skip-onboard-cv">Skip for Now</button>
+        <button class="btn" id="btn-apply-onboard-cv" disabled>Save CV to Profile</button>
+      </div>
     </div>
   </div>
 </div>
