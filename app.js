@@ -723,6 +723,20 @@ document.getElementById('onboard-cv-file').onchange = async e => {
         Found <strong>${onboardParsedCV.experiences.length}</strong> experience role(s) to save.
       </div>
     `;
+    previewEl.style.maxHeight = '320px';
+previewEl.style.overflowY = 'auto';
+previewEl.innerHTML += `
+  <div class="cv-item" style="margin-top:10px;">
+    <div class="cv-item-top"><span>Extracted Experience Roles (${onboardParsedCV.experiences.length})</span></div>
+    ${onboardParsedCV.experiences.map((exp, idx) => `
+      <div style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;margin-top:8px;background:#fff;">
+        <div style="font-weight:600;">${idx + 1}. ${esc(exp.role_title || '')} — ${esc(exp.organization || '')}</div>
+        <div style="font-size:12px;color:#475569;">${esc(exp.period || '')}</div>
+        ${exp.summary ? `<div style="font-size:12px;margin-top:4px;">${esc(exp.summary)}</div>` : ''}
+      </div>
+    `).join('')}
+  </div>
+`;
     saveBtn.disabled = false;
     statusEl.textContent = 'Review your AI-extracted details below and click Save CV to Profile.';
   } catch (err) {
