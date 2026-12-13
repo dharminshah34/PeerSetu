@@ -18,6 +18,7 @@ const state = {
   profileUserId: null,   // whose LinkedIn-style profile is open
   profileTab: 'posts',   // 'posts' | 'notes' | 'upvoted'
   editingPostId: null,
+  editingExpId: null,
   tab: 'Technical',
   tag: 'All',
   authMode: 'signin',
@@ -381,7 +382,11 @@ function renderProfilePage() {
               <div class="exp-org">${esc(e.organization)}</div>
               <div class="exp-period">${esc(e.period)}</div>
             </div>
-            ${isSelf ? `<button class="link-del" data-action="del-exp" data-id="${e.id}">Remove</button>` : ''}
+            ${isSelf ? `
+              <div style="display:flex;gap:10px;align-items:center;">
+                <button class="link-del" data-action="edit-exp" data-id="${e.id}">Edit</button>
+                <button class="link-del" data-action="del-exp" data-id="${e.id}">Remove</button>
+              </div>` : ''}
           </div>
           ${e.summary ? `<div class="exp-sum">${esc(e.summary)}</div>` : ''}
         </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your current and past roles or upload a PDF CV to auto-fill.' : 'No experience entries added yet.'}</div>`}
@@ -408,6 +413,7 @@ function renderProfilePage() {
       document.getElementById('profile-edit-modal').classList.add('open');
     };
     document.getElementById('btn-open-exp').onclick = () => {
+      state.editingExpId = null;
       document.getElementById('exp-title').value = '';
       document.getElementById('exp-org').value = '';
       document.getElementById('exp-period').value = '';
@@ -432,6 +438,19 @@ function renderProfilePage() {
 
   container.querySelectorAll('.subtab').forEach(btn => {
     btn.onclick = () => { state.profileTab = btn.dataset.ptab; renderProfilePage(); };
+  });
+
+  container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
+    btn.onclick = () => {
+      const exp = exps.find(item => String(item.id) === String(btn.dataset.id));
+      if (!exp) return;
+      state.editingExpId = exp.id;
+      document.getElementById('exp-title').value = exp.role_title || '';
+      document.getElementById('exp-org').value = exp.organization || '';
+      document.getElementById('exp-period').value = exp.period || '';
+      document.getElementById('exp-summary').value = exp.summary || '';
+      document.getElementById('exp-modal').classList.add('open');
+    };
   });
 
   container.querySelectorAll('[data-action="del-exp"]').forEach(btn => {
@@ -494,33 +513,16 @@ async function handleAuthSubmit() {
   const btn = document.getElementById('btn-submit-auth');
   btn.disabled = true;
 
- if (state.authMode === 'signup') {
-      const fullName = document.getElementById('auth-name').value.trim();
-      const headline = document.getElementById('auth-headline').value.trim() || 'Member • PeerSetu';
-      if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
+  if (state.authMode === 'signup') {
+    const fullName = document.getElementById('auth-name').value.trim();
+    const headline = document.getElementById('auth-headline').value.trim() || 'Member • PeerSetu';
+    if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
 
-      const { data: authData, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name: fullName, headline } }
-      });
-      btn.disabled = false;
-      if (error) return toast(error.message);
-
-      if (authData?.session) {
-        await syncUser(authData.session);
-        await loadData();
-      }
-      document.getElementById('onboard-cv-file').value = '';
-      document.getElementById('onboard-cv-status').textContent = '';
-      document.getElementById('onboard-cv-preview').innerHTML = '';
-      document.getElementById('btn-apply-onboard-cv').disabled = true;
-      document.getElementById('auth-modal').classList.add('open');
-      showAuthStep('cv');
-      toast('Account created! Optionally upload your CV below.');
-      return;
-    }
-const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data: authData, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName, headline } }
+    });
     btn.disabled = false;
     if (error) return toast(error.message);
 
@@ -528,9 +530,28 @@ const { data: authData, error } = await supabase.auth.signInWithPassword({ email
       await syncUser(authData.session);
       await loadData();
     }
-    closeAuthModal();
-    toast('Signed in!');
+    document.getElementById('onboard-cv-file').value = '';
+    document.getElementById('onboard-cv-status').textContent = '';
+    document.getElementById('onboard-cv-preview').innerHTML = '';
+    document.getElementById('btn-apply-onboard-cv').disabled = true;
+    document.getElementById('auth-modal').classList.add('open');
+    showAuthStep('cv');
+    toast('Account created! Optionally upload your CV below.');
+    return;
   }
+
+  const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
+  btn.disabled = false;
+  if (error) return toast(error.message);
+
+  if (authData?.session) {
+    await syncUser(authData.session);
+    await loadData();
+  }
+  closeAuthModal();
+  toast('Signed in!');
+}
+
 async function publishOrUpdatePost() {
   if (!requireAuth()) return;
   const tag = document.getElementById('in-tag').value;
@@ -574,7 +595,16 @@ async function publishOrUpdatePost() {
   await loadData();
 }
 
-// --- AI CV Extraction Helpers (Profile Page) ---
+// --- AI CV Extraction Helpers (Onboarding & Profile Page) ---
+function collectOnboardRolesFromDOM() {
+  return Array.from(document.querySelectorAll('#onboard-cv-preview .ob-exp-item')).map(el => ({
+    organization: el.querySelector('.ob-exp-org')?.value.trim() || '',
+    role_title: el.querySelector('.ob-exp-role')?.value.trim() || '',
+    period: el.querySelector('.ob-exp-period')?.value.trim() || '',
+    summary: el.querySelector('.ob-exp-summary')?.value.trim() || ''
+  }));
+}
+
 function collectCVRowsFromDOM() {
   return Array.from(document.querySelectorAll('#cv-parsed-list .cv-item')).map(el => ({
     organization: el.querySelector('.cv-org').value.trim(),
@@ -709,6 +739,8 @@ document.getElementById('onboard-cv-file').onchange = async e => {
     };
 
     const p = onboardParsedCV.profile;
+    previewEl.style.maxHeight = '360px';
+    previewEl.style.overflowY = 'auto';
     previewEl.innerHTML = `
       <div class="cv-item">
         <div class="cv-item-top"><span>AI Extracted Profile Details</span></div>
@@ -720,25 +752,34 @@ document.getElementById('onboard-cv-file').onchange = async e => {
         <div class="fg" style="margin-top:8px;margin-bottom:0;"><label>About</label><textarea id="ob-about" rows="2">${esc(p.about || '')}</textarea></div>
       </div>
       <div class="muted-xs" style="margin-top:8px;">
-        Found <strong>${onboardParsedCV.experiences.length}</strong> experience role(s) to save.
+        Edit any extracted company, role, period, or summary below (${onboardParsedCV.experiences.length} role(s) found):
       </div>
+      ${onboardParsedCV.experiences.map((exp, idx) => `
+        <div class="cv-item ob-exp-item" style="margin-top:8px;">
+          <div class="cv-item-top"><span>Role #${idx + 1}</span></div>
+          <div class="cv-grid">
+            <div class="fg" style="margin-bottom:0;">
+              <label>Company / Organization</label>
+              <input class="ob-exp-org" value="${esc(exp.organization || '')}" placeholder="e.g., Netflix" />
+            </div>
+            <div class="fg" style="margin-bottom:0;">
+              <label>Profile / Role</label>
+              <input class="ob-exp-role" value="${esc(exp.role_title || '')}" placeholder="e.g., Senior Financial Accountant" />
+            </div>
+          </div>
+          <div class="fg" style="margin-bottom:8px;">
+            <label>Period</label>
+            <input class="ob-exp-period" value="${esc(exp.period || '')}" placeholder="e.g., 2022 – Present" />
+          </div>
+          <div class="fg" style="margin-bottom:0;">
+            <label>Summary (optional)</label>
+            <input class="ob-exp-summary" value="${esc(exp.summary || '')}" placeholder="Key responsibilities or highlights..." />
+          </div>
+        </div>
+      `).join('')}
     `;
-    previewEl.style.maxHeight = '320px';
-previewEl.style.overflowY = 'auto';
-previewEl.innerHTML += `
-  <div class="cv-item" style="margin-top:10px;">
-    <div class="cv-item-top"><span>Extracted Experience Roles (${onboardParsedCV.experiences.length})</span></div>
-    ${onboardParsedCV.experiences.map((exp, idx) => `
-      <div style="padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;margin-top:8px;background:#fff;">
-        <div style="font-weight:600;">${idx + 1}. ${esc(exp.role_title || '')} — ${esc(exp.organization || '')}</div>
-        <div style="font-size:12px;color:#475569;">${esc(exp.period || '')}</div>
-        ${exp.summary ? `<div style="font-size:12px;margin-top:4px;">${esc(exp.summary)}</div>` : ''}
-      </div>
-    `).join('')}
-  </div>
-`;
     saveBtn.disabled = false;
-    statusEl.textContent = 'Review your AI-extracted details below and click Save CV to Profile.';
+    statusEl.textContent = 'Review or edit your AI-extracted details below and click Save CV to Profile.';
   } catch (err) {
     statusEl.textContent = 'Could not read CV automatically—you can skip and update from your Profile page.';
     toast('CV parse error: ' + err.message);
@@ -767,7 +808,9 @@ document.getElementById('btn-apply-onboard-cv').onclick = async () => {
     return toast(profErr.message);
   }
 
-  const validRoles = (onboardParsedCV.experiences || []).filter(r => r.organization && r.role_title && r.period);
+  const editedRoles = collectOnboardRolesFromDOM();
+  const validRoles = (editedRoles.length ? editedRoles : (onboardParsedCV.experiences || []))
+    .filter(r => r.organization && r.role_title && r.period);
   if (validRoles.length) {
     const { error: expErr } = await supabase
       .from('profile_experiences')
@@ -821,7 +864,10 @@ document.getElementById('btn-save-profile').onclick = async () => {
   await loadData();
 };
 
-document.getElementById('btn-close-exp').onclick = () => document.getElementById('exp-modal').classList.remove('open');
+document.getElementById('btn-close-exp').onclick = () => {
+  state.editingExpId = null;
+  document.getElementById('exp-modal').classList.remove('open');
+};
 document.getElementById('btn-save-exp').onclick = async () => {
   if (!requireAuth()) return;
   const role_title = document.getElementById('exp-title').value.trim();
@@ -829,6 +875,21 @@ document.getElementById('btn-save-exp').onclick = async () => {
   const period = document.getElementById('exp-period').value.trim();
   const summary = document.getElementById('exp-summary').value.trim();
   if (!role_title || !organization || !period) return toast('Enter role, organization, and period.');
+
+  if (state.editingExpId) {
+    const { error } = await supabase
+      .from('profile_experiences')
+      .update({ role_title, organization, period, summary })
+      .eq('id', state.editingExpId)
+      .eq('profile_id', state.user.id);
+    if (error) return toast(error.message);
+    state.editingExpId = null;
+    document.getElementById('exp-modal').classList.remove('open');
+    toast('Experience updated.');
+    await loadData();
+    return;
+  }
+
   const { error } = await supabase
     .from('profile_experiences')
     .insert({ profile_id: state.user.id, role_title, organization, period, summary });
