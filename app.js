@@ -741,7 +741,6 @@ container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
       await loadData();
     };
   });
-}
 
 function requireAuth() {
   if (state.user) return true;
