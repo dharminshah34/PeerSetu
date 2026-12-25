@@ -1535,8 +1535,71 @@ async function openMessageModal(partnerId, partnerName = 'Member') {
     .subscribe();
 }
 
+function setMsgDockVisible(visible) {
+  const dock = document.getElementById('msg-dock');
+  if (!dock) return;
+  dock.style.display = visible ? 'flex' : 'none';
+}
+
+function setMsgDockCollapsed(collapsed) {
+  const body = document.getElementById('msg-dock-body');
+  if (!body) return;
+  body.style.display = collapsed ? 'none' : 'flex';
+}
+
+async function openMessageModal(partnerId, partnerName = 'Member') {
+  const myId = state.user?.id || state.session?.user?.id;
+  if (!myId) {
+    alert('Please sign in to send messages.');
+    return;
+  }
+  activeMsgPartnerId = partnerId;
+
+  const title = document.getElementById('msg-modal-title');
+  const list = document.getElementById('msg-list');
+  if (!list) return;
+
+  if (title) title.textContent = `Chat with ${partnerName}`;
+  setMsgDockCollapsed(false);
+  setMsgDockVisible(true);
+  list.innerHTML = '<div style="color:#6b7280;font-size:13px;">Loading messages…</div>';
+
+  const { data, error } = await sb
+    .from('messages')
+    .select('*')
+    .or(`and(sender_id.eq.${myId},receiver_id.eq.${partnerId}),and(sender_id.eq.${partnerId},receiver_id.eq.${myId})`)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    list.innerHTML = `<div style="color:#dc2626;font-size:13px;">Could not load messages: ${esc(error.message)}</div>`;
+    return;
+  }
+
+  list.innerHTML = data.length
+    ? data.map(m => renderMessageBubble(m, myId)).join('')
+    : '<div style="color:#6b7280;font-size:13px;">No messages yet. Say hello!</div>';
+  list.scrollTop = list.scrollHeight;
+
+  if (activeMsgChannel) sb.removeChannel(activeMsgChannel);
+  activeMsgChannel = sb
+    .channel(`chat-${[myId, partnerId].sort().join('-')}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+      const m = payload.new;
+      const isThisChat =
+        (m.sender_id === myId && m.receiver_id === partnerId) ||
+        (m.sender_id === partnerId && m.receiver_id === myId);
+      if (!isThisChat) return;
+
+      if (list.textContent.includes('No messages yet')) list.innerHTML = '';
+      list.insertAdjacentHTML('beforeend', renderMessageBubble(m, myId));
+      list.scrollTop = list.scrollHeight;
+    })
+    .subscribe();
+}
+
 function closeMessageModal() {
-  document.getElementById('msg-modal')?.classList.remove('open');
+  setMsgDockVisible(false);
+  setMsgDockCollapsed(false);
   if (activeMsgChannel) {
     sb.removeChannel(activeMsgChannel);
     activeMsgChannel = null;
@@ -1544,8 +1607,16 @@ function closeMessageModal() {
   activeMsgPartnerId = null;
 }
 
-document.getElementById('btn-close-msg')?.addEventListener('click', closeMessageModal);
+document.getElementById('btn-close-msg')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  closeMessageModal();
+});
 
+document.getElementById('msg-dock-hdr')?.addEventListener('click', () => {
+  const body = document.getElementById('msg-dock-body');
+  if (!body) return;
+  setMsgDockCollapsed(body.style.display !== 'none');
+});
 document.getElementById('msg-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const input = document.getElementById('msg-input');
