@@ -702,11 +702,11 @@ function renderProfilePage() {
     };
   }
 
-  container.querySelectorAll('.subtab').forEach(btn => {
+  document.querySelectorAll('.subtab').forEach(btn => {
     btn.onclick = () => { state.profileTab = btn.dataset.ptab; renderProfilePage(); };
   });
   
-container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
+document.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
     btn.onclick = () => {
       const exp = exps.find(item => String(item.id) === String(btn.dataset.id));
       if (!exp) return;
@@ -724,7 +724,7 @@ container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
     };
   });
 
-  container.querySelectorAll('[data-action="del-exp"]').forEach(btn => {
+  document.querySelectorAll('[data-action="del-exp"]').forEach(btn => {
     btn.onclick = async () => {
       await supabase.from('profile_experiences').delete().eq('id', btn.dataset.id);
       toast('Role removed.');
@@ -732,7 +732,7 @@ container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
     };
   });
 
-  container.querySelectorAll('[data-action="del-edu"]').forEach(btn => {
+  document.querySelectorAll('[data-action="del-edu"]').forEach(btn => {
     btn.onclick = async () => {
       await supabase.from('profile_educations').delete().eq('id', btn.dataset.id);
       const filtered = loadLocalEducations(state.user.id).filter(x => String(x.id) !== String(btn.dataset.id));
