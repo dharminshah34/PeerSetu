@@ -502,7 +502,14 @@ function renderProfilePage() {
       <div class="profile-banner"></div>
       <div class="profile-body">
         <div class="profile-header-row">
-          ${avatarHTML(prof, 'profile-avatar-lg')}
+         <div class="profile-header-row">
+          <div id="profile-avatar-click" style="position:relative;${isSelf ? 'cursor:pointer;' : ''}" ${isSelf ? 'title="Click to change photo"' : ''}>
+            ${avatarHTML(prof, 'profile-avatar-lg')}
+            ${isSelf ? `
+              <input type="file" id="direct-avatar-input" accept="image/*" style="display:none;" />
+              <span style="position:absolute;bottom:4px;right:4px;background:#0f172a;color:#fff;font-size:11px;padding:3px 6px;border-radius:999px;border:2px solid #fff;">✎</span>
+            ` : ''}
+          </div>
           <div class="profile-cta-row">
             ${isSelf ? `
               <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
