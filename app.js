@@ -502,8 +502,7 @@ function renderProfilePage() {
       <div class="profile-banner"></div>
       <div class="profile-body">
         <div class="profile-header-row">
-         <div class="profile-header-row">
-          <div id="profile-avatar-click" style="position:relative;${isSelf ? 'cursor:pointer;' : ''}" ${isSelf ? 'title="Click to change photo"' : ''}>
+          <div id="profile-avatar-click" style="position:relative;display:inline-block;${isSelf ? 'cursor:pointer;' : ''}" ${isSelf ? 'title="Click to change photo"' : ''}>
             ${avatarHTML(prof, 'profile-avatar-lg')}
             ${isSelf ? `
               <input type="file" id="direct-avatar-input" accept="image/*" style="display:none;" />
