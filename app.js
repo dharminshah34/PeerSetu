@@ -604,7 +604,7 @@ function renderProfilePage() {
     </div>
   `;
 
-  if (isSelf) {
+ if (isSelf) {
     document.getElementById('btn-open-edit-profile').onclick = () => {
       pendingAvatarFile = null;
       pendingAvatarDataUrl = '';
@@ -617,7 +617,28 @@ function renderProfilePage() {
       if (photoInput) photoInput.value = '';
       document.getElementById('profile-edit-modal').classList.add('open');
     };
-    document.getElementById('btn-open-exp').onclick = () => {
+
+    const avatarWrap = document.getElementById('profile-avatar-click');
+    const directInput = document.getElementById('direct-avatar-input');
+    if (avatarWrap && directInput) {
+      avatarWrap.onclick = () => directInput.click();
+      directInput.onchange = async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) return toast('Photo must be under 2 MB.');
+        pendingAvatarFile = file;
+        pendingAvatarDataUrl = await fileToDataUrl(file);
+        const avatarUrl = await uploadAvatarIfNeeded(state.user.id);
+        if (avatarUrl) {
+          const { error } = await supabase.from('profiles').update({ avatar_url: avatarUrl }).eq('id', state.user.id);
+          if (error) return toast(error.message);
+        }
+        pendingAvatarFile = null;
+        pendingAvatarDataUrl = '';
+        toast('Profile photo updated!');
+        await loadData();
+      };
+    }    document.getElementById('btn-open-exp').onclick = () => {
       state.editingExpId = null;
       document.getElementById('exp-title').value = '';
       document.getElementById('exp-org').value = '';
