@@ -538,7 +538,7 @@ function renderProfilePage() {
             <button class="btn-ghost btn-sm" id="btn-open-exp">+ Add Role</button>
           </div>` : ''}
       </div>
-      ${exps.length ? exps.map(e => `
+      ${exps.length ? sortExperiencesByPeriod(exps).map(e => `
         <div class="exp-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
             <div>
@@ -869,6 +869,19 @@ async function publishOrUpdatePost() {
 }
 
 // --- AI CV Extraction Helpers (Onboarding & Profile Page) ---
+function getPeriodSortValue(period = '') {
+  const s = String(period || '').toLowerCase();
+  // Roles marked "Present" always go to the very top
+  const isPresent = s.includes('present') || s.includes('current');
+  const years = s.match(/\b(19|20)\d{2}\b/g)?.map(Number) || [];
+  const endYear = isPresent ? 9999 : (years.length ? Math.max(...years) : 0);
+  const startYear = years.length ? Math.min(...years) : 0;
+  return endYear * 10000 + startYear;
+}
+
+function sortExperiencesByPeriod(exps = []) {
+  return [...exps].sort((a, b) => getPeriodSortValue(b.period) - getPeriodSortValue(a.period));
+}
 function limitWords(text = '', maxWords = 50) {
   const words = String(text || '').trim().split(/\s+/).filter(Boolean);
   if (words.length <= maxWords) return words.join(' ');
