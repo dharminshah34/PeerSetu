@@ -220,4 +220,21 @@
 <div class="toast" id="toast"></div>
 <script type="module" src="app.js"></script>
 </body>
+<!-- Messages / Chat Modal -->
+<div class="modal" id="msg-modal">
+  <div class="modal-card" style="max-width:460px;display:flex;flex-direction:column;max-height:80vh;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 id="msg-modal-title" style="margin:0;">Messages</h3>
+      <button type="button" class="btn-ghost btn-sm" id="btn-close-msg">Close</button>
+    </div>
+
+    <div id="msg-list" style="flex:1;overflow-y:auto;min-height:220px;max-height:360px;padding:10px;border:1px solid #e5e7eb;border-radius:8px;background:#f9fafb;display:flex;flex-direction:column;gap:8px;"></div>
+
+    <form id="msg-form" style="display:flex;gap:8px;margin-top:10px;">
+      <input id="msg-input" type="text" placeholder="Write a message..." maxlength="2000" required
+             style="flex:1;padding:9px 12px;border:1px solid #d1d5db;border-radius:8px;" />
+      <button type="submit" class="btn-primary btn-sm" id="btn-send-msg">Send</button>
+    </form>
+  </div>
+</div>
 </html>
