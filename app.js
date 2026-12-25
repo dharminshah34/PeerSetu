@@ -509,11 +509,12 @@ function renderProfilePage() {
               <span style="position:absolute;bottom:4px;right:4px;background:#0f172a;color:#fff;font-size:11px;padding:3px 6px;border-radius:999px;border:2px solid #fff;">✎</span>
             ` : ''}
           </div>
-          <div class="profile-cta-row">
-            ${isSelf ? `
-              <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
-              <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : ''}
-          </div>
+         <div class="profile-cta-row">
+  ${isSelf ? `
+    <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
+    <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : `
+    <button class="btn btn-sm" id="btn-msg-user" data-id="${esc(prof.id)}" data-name="${esc(prof.full_name || 'Member')}">Message</button>`}
+</div>
         </div>
         <div class="profile-name">
           <span>${esc(prof.full_name)}</span>
@@ -616,7 +617,14 @@ function renderProfilePage() {
       if (photoInput) photoInput.value = '';
       document.getElementById('profile-edit-modal').classList.add('open');
     };
-
+} else {
+  const msgBtn = document.getElementById('btn-msg-user');
+  if (msgBtn) {
+    msgBtn.onclick = () => {
+      openMessageModal(msgBtn.dataset.id, msgBtn.dataset.name);
+    };
+  }
+}
     const avatarWrap = document.getElementById('profile-avatar-click');
     const directInput = document.getElementById('direct-avatar-input');
     if (avatarWrap && directInput) {
@@ -1453,4 +1461,110 @@ await loadData();
 supabase.auth.onAuthStateChange(async (_event, newSession) => {
   await syncUser(newSession);
   await loadData();
+});
+/* ===== 1-to-1 Messaging (Supabase Realtime) ===== */
+let activeMsgPartnerId = null;
+let activeMsgChannel = null;
+
+function renderMessageBubble(m, myId) {
+  const isMine = String(m.sender_id) === String(myId);
+  const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return `
+    <div style="display:flex;flex-direction:column;align-items:${isMine ? 'flex-end' : 'flex-start'};">
+      <div style="max-width:80%;padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;
+                  background:${isMine ? '#2563eb' : '#ffffff'};
+                  color:${isMine ? '#ffffff' : '#111827'};
+                  border:${isMine ? 'none' : '1px solid #e5e7eb'};">
+        ${esc(m.body)}
+      </div>
+      <span style="font-size:11px;color:#6b7280;margin-top:2px;">${time}</span>
+    </div>
+  `;
+}
+
+async function openMessageModal(partnerId, partnerName = 'Member') {
+  const myId = state.user?.id || state.session?.user?.id;
+  if (!myId) {
+    alert('Please sign in to send messages.');
+    return;
+  }
+  activeMsgPartnerId = partnerId;
+
+  const modal = document.getElementById('msg-modal');
+  const title = document.getElementById('msg-modal-title');
+  const list = document.getElementById('msg-list');
+  if (!modal || !list) return;
+
+  title.textContent = `Chat with ${partnerName}`;
+  list.innerHTML = '<div style="color:#6b7280;font-size:13px;">Loading messages…</div>';
+  modal.classList.add('open');
+
+  // 1. Load existing conversation
+  const { data, error } = await sb
+    .from('messages')
+    .select('*')
+    .or(`and(sender_id.eq.${myId},receiver_id.eq.${partnerId}),and(sender_id.eq.${partnerId},receiver_id.eq.${myId})`)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    list.innerHTML = `<div style="color:#dc2626;font-size:13px;">Could not load messages: ${esc(error.message)}</div>`;
+    return;
+  }
+
+  list.innerHTML = data.length
+    ? data.map(m => renderMessageBubble(m, myId)).join('')
+    : '<div style="color:#6b7280;font-size:13px;">No messages yet. Say hello!</div>';
+  list.scrollTop = list.scrollHeight;
+
+  // 2. Subscribe to live incoming/outgoing messages for this chat
+  if (activeMsgChannel) sb.removeChannel(activeMsgChannel);
+  activeMsgChannel = sb
+    .channel(`chat-${[myId, partnerId].sort().join('-')}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+      const m = payload.new;
+      const isThisChat =
+        (m.sender_id === myId && m.receiver_id === partnerId) ||
+        (m.sender_id === partnerId && m.receiver_id === myId);
+      if (!isThisChat) return;
+
+      // Remove empty-state placeholder if present
+      if (list.textContent.includes('No messages yet')) list.innerHTML = '';
+      list.insertAdjacentHTML('beforeend', renderMessageBubble(m, myId));
+      list.scrollTop = list.scrollHeight;
+    })
+    .subscribe();
+}
+
+function closeMessageModal() {
+  document.getElementById('msg-modal')?.classList.remove('open');
+  if (activeMsgChannel) {
+    sb.removeChannel(activeMsgChannel);
+    activeMsgChannel = null;
+  }
+  activeMsgPartnerId = null;
+}
+
+document.getElementById('btn-close-msg')?.addEventListener('click', closeMessageModal);
+
+document.getElementById('msg-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('msg-input');
+  const text = input?.value.trim();
+  const myId = state.user?.id || state.session?.user?.id;
+  if (!text || !myId || !activeMsgPartnerId) return;
+
+  input.disabled = true;
+  const { error } = await sb.from('messages').insert({
+    sender_id: myId,
+    receiver_id: activeMsgPartnerId,
+    body: text
+  });
+  input.disabled = false;
+
+  if (error) {
+    alert(`Message failed: ${error.message}`);
+    return;
+  }
+  input.value = '';
+  input.focus();
 });
