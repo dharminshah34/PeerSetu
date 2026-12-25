@@ -632,16 +632,16 @@ function renderParsedCVRows(rows) {
         </div>
         <div class="fg" style="margin-bottom:0;">
           <label>Profile / Role</label>
-          <input class="cv-role" value="${esc(r.role_title)}" placeholder="e.g., Senior Financial Accountant" />
+          <textarea class="cv-role" rows="2" style="resize:vertical;min-height:42px;" placeholder="e.g., Senior Financial Accountant">${esc(r.role_title)}</textarea>
         </div>
       </div>
-      <div class="fg" style="margin-bottom:8px;">
+      <div class="fg" style="margin-top:8px;margin-bottom:8px;">
         <label>Period</label>
         <input class="cv-period" value="${esc(r.period)}" placeholder="e.g., 2024 – Present" />
       </div>
       <div class="fg" style="margin-bottom:0;">
-        <label>Summary (optional)</label>
-        <input class="cv-summary" value="${esc(r.summary)}" placeholder="Key responsibilities or highlights..." />
+        <label>Summary (optional — drag bottom edge to expand)</label>
+        <textarea class="cv-summary" rows="3" style="resize:vertical;min-height:64px;" placeholder="Key responsibilities or highlights...">${esc(r.summary)}</textarea>
       </div>
     </div>
   `).join('');
@@ -764,16 +764,16 @@ document.getElementById('onboard-cv-file').onchange = async e => {
             </div>
             <div class="fg" style="margin-bottom:0;">
               <label>Profile / Role</label>
-              <input class="ob-exp-role" value="${esc(exp.role_title || '')}" placeholder="e.g., Senior Financial Accountant" />
+              <textarea class="ob-exp-role" rows="2" style="resize:vertical;min-height:42px;" placeholder="e.g., Senior Financial Accountant">${esc(exp.role_title || '')}</textarea>
             </div>
           </div>
-          <div class="fg" style="margin-bottom:8px;">
+          <div class="fg" style="margin-top:8px;margin-bottom:8px;">
             <label>Period</label>
             <input class="ob-exp-period" value="${esc(exp.period || '')}" placeholder="e.g., 2022 – Present" />
           </div>
           <div class="fg" style="margin-bottom:0;">
-            <label>Summary (optional)</label>
-            <input class="ob-exp-summary" value="${esc(exp.summary || '')}" placeholder="Key responsibilities or highlights..." />
+            <label>Summary (optional — drag bottom edge to expand)</label>
+            <textarea class="ob-exp-summary" rows="3" style="resize:vertical;min-height:64px;" placeholder="Key responsibilities or highlights...">${esc(exp.summary || '')}</textarea>
           </div>
         </div>
       `).join('')}
