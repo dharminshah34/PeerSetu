@@ -869,6 +869,11 @@ async function publishOrUpdatePost() {
 }
 
 // --- AI CV Extraction Helpers (Onboarding & Profile Page) ---
+function limitWords(text = '', maxWords = 50) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(' ');
+  return words.slice(0, maxWords).join(' ') + '…';
+}
 function collectOnboardRolesFromDOM() {
   return Array.from(document.querySelectorAll('#onboard-cv-preview .ob-exp-item')).map(el => ({
     organization: el.querySelector('.ob-exp-org')?.value.trim() || '',
@@ -1033,7 +1038,7 @@ document.getElementById('onboard-cv-file').onchange = async e => {
           <div class="fg" style="margin-bottom:0;"><label>Location</label><input id="ob-location" value="${esc(p.location || '')}" /></div>
           <div class="fg" style="margin-bottom:0;"><label>Credentials / Qualifications</label><input id="ob-credentials" value="${esc(p.credentials || '')}" /></div>
         </div>
-        <div class="fg" style="margin-top:8px;margin-bottom:0;"><label>About</label><textarea id="ob-about" rows="2">${esc(p.about || '')}</textarea></div>
+        <div class="fg" style="margin-top:8px;margin-bottom:0;"><label>About</label><textarea id="ob-about" rows="2">${esc(p.about || '', 50)}</textarea></div>
       </div>
       <div class="muted-xs" style="margin-top:8px;">
         Edit any extracted company, role, period, or summary below (${onboardParsedCV.experiences.length} role(s) found):
@@ -1094,7 +1099,7 @@ document.getElementById('btn-apply-onboard-cv').onclick = async () => {
     headline: document.getElementById('ob-headline')?.value.trim() || state.profile?.headline || 'Member • PeerSetu',
     location: document.getElementById('ob-location')?.value.trim() || state.profile?.location || '',
     credentials: document.getElementById('ob-credentials')?.value.trim() || state.profile?.credentials || '',
-    about: document.getElementById('ob-about')?.value.trim() || state.profile?.about || ''
+    about: limitWords(document.getElementById('ob-about')?.value.trim() || state.profile?.about || '', 50),
   };
 
   const { error: profErr } = await supabase
@@ -1172,7 +1177,7 @@ document.getElementById('btn-save-profile').onclick = async () => {
     headline: document.getElementById('ed-headline').value.trim(),
     location: document.getElementById('ed-location').value.trim(),
     credentials: document.getElementById('ed-credentials').value.trim(),
-    about: document.getElementById('ed-about').value.trim()
+    about: limitWords(document.getElementById('ed-about').value.trim(), 50),
   };
   if (avatarUrl) updatePayload.avatar_url = avatarUrl;
 
