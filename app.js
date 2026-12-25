@@ -637,14 +637,19 @@ function renderProfilePage() {
         toast('Profile photo updated!');
         await loadData();
       };
-    }    document.getElementById('btn-open-exp').onclick = () => {
-      state.editingExpId = null;
-      document.getElementById('exp-title').value = '';
-      document.getElementById('exp-org').value = '';
-      document.getElementById('exp-period').value = '';
-      document.getElementById('exp-summary').value = '';
-      document.getElementById('exp-modal').classList.add('open');
-    };
+    }  document.getElementById('btn-open-exp').onclick = () => {
+    state.editingExpId = null;
+    document.getElementById('exp-title').value = '';
+    document.getElementById('exp-org').value = '';
+    document.getElementById('exp-period').value = '';
+    document.getElementById('exp-summary').value = '';
+    const mount = document.getElementById('exp-period-picker-mount');
+    if (mount) {
+      mount.innerHTML = buildPeriodPickerHTML('exp-edit', '', true);
+      wirePresentToggles(mount, 'exp-edit');
+    }
+    document.getElementById('exp-modal').classList.add('open');
+  };
     document.getElementById('btn-open-cv').onclick = () => {
       document.getElementById('cv-file').value = '';
       document.getElementById('cv-status').textContent = '';
@@ -692,8 +697,8 @@ function renderProfilePage() {
   container.querySelectorAll('.subtab').forEach(btn => {
     btn.onclick = () => { state.profileTab = btn.dataset.ptab; renderProfilePage(); };
   });
-
-  container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
+  
+container.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
     btn.onclick = () => {
       const exp = exps.find(item => String(item.id) === String(btn.dataset.id));
       if (!exp) return;
@@ -702,6 +707,11 @@ function renderProfilePage() {
       document.getElementById('exp-org').value = exp.organization || '';
       document.getElementById('exp-period').value = exp.period || '';
       document.getElementById('exp-summary').value = exp.summary || '';
+      const mount = document.getElementById('exp-period-picker-mount');
+      if (mount) {
+        mount.innerHTML = buildPeriodPickerHTML('exp-edit', exp.period || '', true);
+        wirePresentToggles(mount, 'exp-edit');
+      }
       document.getElementById('exp-modal').classList.add('open');
     };
   });
@@ -1192,7 +1202,8 @@ document.getElementById('btn-save-exp').onclick = async () => {
   if (!requireAuth()) return;
   const role_title = document.getElementById('exp-title').value.trim();
   const organization = document.getElementById('exp-org').value.trim();
-  const period = document.getElementById('exp-period').value.trim();
+  const mount = document.getElementById('exp-period-picker-mount');
+  const period = (mount ? readPeriodFromElement(mount, 'exp-edit') : '') || document.getElementById('exp-period').value.trim();
   const summary = document.getElementById('exp-summary').value.trim();
   if (!role_title || !organization || !period) return toast('Enter role, organization, and period.');
 
