@@ -221,20 +221,22 @@
 <script type="module" src="app.js"></script>
 </body>
 <!-- Messages / Chat Modal -->
-<div class="modal" id="msg-modal">
-  <div class="modal-card" style="max-width:460px;display:flex;flex-direction:column;max-height:80vh;">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <h3 id="msg-modal-title" style="margin:0;">Messages</h3>
-      <button type="button" class="btn-ghost btn-sm" id="btn-close-msg">Close</button>
-    </div>
+  <!-- PeerSetu Docked Messaging Widget -->
+<div id="msg-dock" style="display:none;position:fixed;bottom:0;right:24px;width:320px;background:#fff;border:1px solid #d1d5db;border-bottom:none;border-radius:10px 10px 0 0;box-shadow:0 4px 20px rgba(0,0,0,0.15);z-index:9999;font-family:inherit;flex-direction:column;overflow:hidden;">
+  <!-- Header -->
+  <div id="msg-dock-hdr" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#1e3a8a;color:#fff;cursor:pointer;">
+    <span id="msg-modal-title" style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Messages</span>
+    <button type="button" id="btn-close-msg" style="background:none;border:none;color:#fff;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;">×</button>
+  </div>
 
-    <div id="msg-list" style="flex:1;overflow-y:auto;min-height:220px;max-height:360px;padding:10px;border:1px solid #e5e7eb;border-radius:8px;background:#f9fafb;display:flex;flex-direction:column;gap:8px;"></div>
+  <!-- Body -->
+  <div id="msg-dock-body" style="display:flex;flex-direction:column;">
+    <div id="msg-list" style="height:280px;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px;"></div>
 
-    <form id="msg-form" style="display:flex;gap:8px;margin-top:10px;">
+    <form id="msg-form" style="display:flex;gap:6px;padding:8px 10px;border-top:1px solid #e5e7eb;background:#fff;">
       <input id="msg-input" type="text" placeholder="Write a message..." maxlength="2000" required
-             style="flex:1;padding:9px 12px;border:1px solid #d1d5db;border-radius:8px;" />
-      <button type="submit" class="btn-primary btn-sm" id="btn-send-msg">Send</button>
+             style="flex:1;padding:8px 10px;border:1px solid #d1d5db;border-radius:20px;font-size:13px;outline:none;" />
+      <button type="submit" id="btn-send-msg" style="background:#2563eb;color:#fff;border:none;border-radius:20px;padding:0 14px;font-size:13px;font-weight:600;cursor:pointer;">Send</button>
     </form>
   </div>
 </div>
-</html>
