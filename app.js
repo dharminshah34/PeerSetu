@@ -10,6 +10,13 @@ const DESC = {
   General: 'Career milestones, reflections, and broader industry conversations.'
 };
 const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_MAP = {
+  jan: 'Jan', january: 'Jan', feb: 'Feb', february: 'Feb', mar: 'Mar', march: 'Mar',
+  apr: 'Apr', april: 'Apr', may: 'May', jun: 'Jun', june: 'Jun',
+  jul: 'Jul', july: 'Jul', aug: 'Aug', august: 'Aug', sep: 'Sep', sept: 'Sep', september: 'Sep',
+  oct: 'Oct', october: 'Oct', nov: 'Nov', november: 'Nov', dec: 'Dec', december: 'Dec'
+};
 
 const state = {
   user: null,
@@ -25,10 +32,13 @@ const state = {
   posts: [],
   profilesMap: {},
   experiences: [],
+  educations: [],
   techUsedThisWeek: 0
 };
 
-let onboardParsedCV = { profile: null, experiences: [] };
+let onboardParsedCV = { profile: null, experiences: [], educations: [] };
+let pendingAvatarDataUrl = '';
+let pendingAvatarFile = null;
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -74,6 +84,14 @@ function verifiedBadgeHTML(domain) {
   return `<span class="verified-badge" title="Verified domain: ${esc(domain)}">✓ ${esc(domain)}</span>`;
 }
 
+function avatarHTML(prof, sizeClass = 'avatar') {
+  const url = prof?.avatar_url || (prof?.id ? localStorage.getItem(`peersetu_avatar_${prof.id}`) : '');
+  if (url) {
+    return `<div class="${sizeClass}" style="overflow:hidden;padding:0;"><img src="${esc(url)}" alt="${esc(prof?.full_name || 'Avatar')}" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>`;
+  }
+  return `<div class="${sizeClass}">${esc(prof?.avatar_initials || initialsFrom(prof?.full_name || 'PS'))}</div>`;
+}
+
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -84,6 +102,138 @@ function fileToBase64(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// --- Period Dropdown & Present Helpers ---
+function parsePeriodString(period = '') {
+  const raw = String(period || '').trim();
+  const isPresent = /\b(present|current|now|till date|to date|ongoing)\b/i.test(raw);
+  const parts = raw.split(/\s*[–—-]\s*|\s+to\s+/i);
+
+  const extractMY = (str = '') => {
+    const mMatch = str.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i);
+    const yMatch = str.match(/\b(19|20)\d{2}\b/);
+    return {
+      month: mMatch ? (MONTH_MAP[mMatch[1].toLowerCase()] || '') : '',
+      year: yMatch ? yMatch[0] : ''
+    };
+  };
+
+  const from = extractMY(parts[0] || '');
+  const to = isPresent ? { month: '', year: '' } : extractMY(parts[1] || '');
+  return { fromMonth: from.month, fromYear: from.year, toMonth: to.month, toYear: to.year, isPresent };
+}
+
+function buildPeriodPickerHTML(prefix, period = '', allowPresent = true) {
+  const { fromMonth, fromYear, toMonth, toYear, isPresent } = parsePeriodString(period);
+  const currentYear = new Date().getFullYear();
+  const years = [];
+  for (let y = currentYear; y >= 1970; y--) years.push(String(y));
+
+  const monthOpts = selected =>
+    `<option value="">Month</option>` +
+    MONTHS.map(m => `<option value="${m}" ${m === selected ? 'selected' : ''}>${m}</option>`).join('');
+
+  const yearOpts = selected =>
+    `<option value="">Year</option>` +
+    years.map(y => `<option value="${y}" ${y === selected ? 'selected' : ''}>${y}</option>`).join('');
+
+  const disabledAttr = isPresent ? 'disabled' : '';
+  return `
+    <div class="${prefix}-period-picker" style="display:flex;flex-direction:column;gap:6px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div>
+          <label style="font-size:11px;color:#64748b;display:block;margin-bottom:2px;">From</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <select class="${prefix}-from-month">${monthOpts(fromMonth)}</select>
+            <select class="${prefix}-from-year">${yearOpts(fromYear)}</select>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:11px;color:#64748b;display:block;margin-bottom:2px;">To</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <select class="${prefix}-to-month" ${disabledAttr}>${monthOpts(toMonth)}</select>
+            <select class="${prefix}-to-year" ${disabledAttr}>${yearOpts(toYear)}</select>
+          </div>
+        </div>
+      </div>
+      ${allowPresent ? `
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;cursor:pointer;">
+          <input type="checkbox" class="${prefix}-present" ${isPresent ? 'checked' : ''} />
+          Currently working here (Present)
+        </label>` : ''}
+    </div>
+  `;
+}
+
+function readPeriodFromElement(container, prefix) {
+  const fm = container.querySelector(`.${prefix}-from-month`)?.value || '';
+  const fy = container.querySelector(`.${prefix}-from-year`)?.value || '';
+  const tm = container.querySelector(`.${prefix}-to-month`)?.value || '';
+  const ty = container.querySelector(`.${prefix}-to-year`)?.value || '';
+  const isPresent = !!container.querySelector(`.${prefix}-present`)?.checked;
+
+  if (!fy) return '';
+  const fromStr = fm ? `${fm} ${fy}` : fy;
+  if (isPresent) return `${fromStr} – Present`;
+  if (!ty) return fromStr;
+  const toStr = tm ? `${tm} ${ty}` : ty;
+  return `${fromStr} – ${toStr}`;
+}
+
+function wirePresentToggles(rootEl, prefix) {
+  rootEl.querySelectorAll(`.${prefix}-present`).forEach(cb => {
+    cb.onchange = () => {
+      const box = cb.closest(`.${prefix}-period-picker`);
+      const disabled = cb.checked;
+      const toM = box.querySelector(`.${prefix}-to-month`);
+      const toY = box.querySelector(`.${prefix}-to-year`);
+      if (toM) { toM.disabled = disabled; if (disabled) toM.value = ''; }
+      if (toY) { toY.disabled = disabled; if (disabled) toY.value = ''; }
+    };
+  });
+}
+
+// --- Education Local/Supabase Persistence ---
+function loadLocalEducations(userId) {
+  try {
+    return JSON.parse(localStorage.getItem(`peersetu_edu_${userId}`) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalEducations(userId, items) {
+  localStorage.setItem(`peersetu_edu_${userId}`, JSON.stringify(items));
+}
+
+async function uploadAvatarIfNeeded(userId) {
+  if (!pendingAvatarFile && !pendingAvatarDataUrl) return null;
+  if (pendingAvatarFile) {
+    const ext = (pendingAvatarFile.name.split('.').pop() || 'jpg').toLowerCase();
+    const path = `${userId}/avatar-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from('avatars').upload(path, pendingAvatarFile, { upsert: true });
+    if (!error) {
+      const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+      if (data?.publicUrl) {
+        localStorage.setItem(`peersetu_avatar_${userId}`, data.publicUrl);
+        return data.publicUrl;
+      }
+    }
+  }
+  if (pendingAvatarDataUrl) {
+    localStorage.setItem(`peersetu_avatar_${userId}`, pendingAvatarDataUrl);
+  }
+  return null;
 }
 
 async function syncUser(session) {
@@ -111,7 +261,7 @@ function updateAuthUI() {
 }
 
 async function loadData() {
-  const [postsRes, profilesRes, expRes] = await Promise.all([
+  const [postsRes, profilesRes, expRes, eduRes] = await Promise.all([
     supabase
       .from('posts')
       .select(`
@@ -131,7 +281,8 @@ async function loadData() {
       `)
       .order('created_at', { ascending: false }),
     supabase.from('profiles').select('*'),
-    supabase.from('profile_experiences').select('*').order('created_at', { ascending: false })
+    supabase.from('profile_experiences').select('*').order('created_at', { ascending: false }),
+    supabase.from('profile_educations').select('*').order('created_at', { ascending: false })
   ]);
 
   if (postsRes.error) {
@@ -146,6 +297,12 @@ async function loadData() {
     updateAuthUI();
   }
   state.experiences = expRes.data || [];
+
+  const allUserIds = Object.keys(state.profilesMap);
+  const localEdus = allUserIds.flatMap(uid =>
+    loadLocalEducations(uid).map(item => ({ ...item, profile_id: uid }))
+  );
+  state.educations = eduRes.error ? localEdus : (eduRes.data || localEdus);
 
   if (state.user) {
     const monday = weekStartISO();
@@ -218,7 +375,7 @@ function render() {
       <article class="post">
         <div class="post-top">
           <div class="author" data-action="open-profile" data-uid="${p.author_id}">
-            <div class="avatar">${esc(p.author?.avatar_initials || 'PS')}</div>
+            ${avatarHTML(p.author, 'avatar')}
             <div>
               <div class="author-name">
                 <span>${esc(p.author?.full_name || 'Peer Member')}</span>
@@ -310,6 +467,7 @@ function renderProfilePage() {
   );
   const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id));
   const exps = state.experiences.filter(e => e.profile_id === prof.id);
+  const edus = state.educations.filter(e => e.profile_id === prof.id);
 
   let activityHTML = '';
   if (state.profileTab === 'posts') {
@@ -344,7 +502,7 @@ function renderProfilePage() {
       <div class="profile-banner"></div>
       <div class="profile-body">
         <div class="profile-header-row">
-          <div class="profile-avatar-lg">${esc(prof.avatar_initials || initialsFrom(prof.full_name))}</div>
+          ${avatarHTML(prof, 'profile-avatar-lg')}
           <div class="profile-cta-row">
             ${isSelf ? `
               <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
@@ -393,6 +551,42 @@ function renderProfilePage() {
     </div>
 
     <div class="sec-card">
+      <div class="sec-hdr">
+        <h3>Qualifications & Education</h3>
+        ${isSelf ? `<button class="btn-ghost btn-sm" id="btn-add-edu">+ Add School / University</button>` : ''}
+      </div>
+      ${isSelf ? `
+        <div id="edu-form-box" style="display:none;padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:10px;background:#f8fafc;">
+          <div class="cv-grid">
+            <div class="fg" style="margin-bottom:0;">
+              <label>School / University / Institute</label>
+              <input id="edu-inst" placeholder="e.g., ICAI / University of Mumbai" />
+            </div>
+            <div class="fg" style="margin-bottom:0;">
+              <label>Qualification / Degree</label>
+              <input id="edu-deg" placeholder="e.g., Chartered Accountant, B.Com" />
+            </div>
+          </div>
+          <div style="margin-top:8px;">${buildPeriodPickerHTML('edu', '', false)}</div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+            <button class="btn-ghost btn-sm" type="button" id="btn-cancel-edu">Cancel</button>
+            <button class="btn btn-sm" type="button" id="btn-save-edu">Save Qualification</button>
+          </div>
+        </div>` : ''}
+      ${edus.length ? edus.map(ed => `
+        <div class="exp-item">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div class="exp-role">${esc(ed.degree)}</div>
+              <div class="exp-org">${esc(ed.institution)}</div>
+              ${ed.period ? `<div class="exp-period">${esc(ed.period)}</div>` : ''}
+            </div>
+            ${isSelf ? `<button class="link-del" data-action="del-edu" data-id="${ed.id}">Remove</button>` : ''}
+          </div>
+        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your university, school, or professional qualifications.' : 'No qualifications listed yet.'}</div>`}
+    </div>
+
+    <div class="sec-card">
       <div class="sec-hdr"><h3>Activity</h3></div>
       <div class="subtabs">
         <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
@@ -405,11 +599,15 @@ function renderProfilePage() {
 
   if (isSelf) {
     document.getElementById('btn-open-edit-profile').onclick = () => {
+      pendingAvatarFile = null;
+      pendingAvatarDataUrl = '';
       document.getElementById('ed-name').value = prof.full_name || '';
       document.getElementById('ed-headline').value = prof.headline || '';
       document.getElementById('ed-location').value = prof.location || '';
       document.getElementById('ed-credentials').value = prof.credentials || '';
       document.getElementById('ed-about').value = prof.about || '';
+      const photoInput = document.getElementById('ed-avatar-file');
+      if (photoInput) photoInput.value = '';
       document.getElementById('profile-edit-modal').classList.add('open');
     };
     document.getElementById('btn-open-exp').onclick = () => {
@@ -434,6 +632,34 @@ function renderProfilePage() {
       document.getElementById('ver-code-hint').style.display = 'none';
       document.getElementById('verify-modal').classList.add('open');
     };
+
+    const eduBox = document.getElementById('edu-form-box');
+    document.getElementById('btn-add-edu').onclick = () => {
+      eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
+    };
+    document.getElementById('btn-cancel-edu').onclick = () => {
+      eduBox.style.display = 'none';
+    };
+    document.getElementById('btn-save-edu').onclick = async () => {
+      const institution = document.getElementById('edu-inst').value.trim();
+      const degree = document.getElementById('edu-deg').value.trim();
+      const period = readPeriodFromElement(eduBox, 'edu');
+      if (!institution || !degree) return toast('Enter school/university and qualification.');
+
+      const newItem = { id: String(Date.now()), profile_id: state.user.id, institution, degree, period };
+      const { error } = await supabase.from('profile_educations').insert({
+        profile_id: state.user.id,
+        institution,
+        degree,
+        period
+      });
+      if (error) {
+        const current = loadLocalEducations(state.user.id);
+        saveLocalEducations(state.user.id, [newItem, ...current]);
+      }
+      toast('Qualification saved.');
+      await loadData();
+    };
   }
 
   container.querySelectorAll('.subtab').forEach(btn => {
@@ -457,6 +683,16 @@ function renderProfilePage() {
     btn.onclick = async () => {
       await supabase.from('profile_experiences').delete().eq('id', btn.dataset.id);
       toast('Role removed.');
+      await loadData();
+    };
+  });
+
+  container.querySelectorAll('[data-action="del-edu"]').forEach(btn => {
+    btn.onclick = async () => {
+      await supabase.from('profile_educations').delete().eq('id', btn.dataset.id);
+      const filtered = loadLocalEducations(state.user.id).filter(x => String(x.id) !== String(btn.dataset.id));
+      saveLocalEducations(state.user.id, filtered);
+      toast('Qualification removed.');
       await loadData();
     };
   });
@@ -600,16 +836,24 @@ function collectOnboardRolesFromDOM() {
   return Array.from(document.querySelectorAll('#onboard-cv-preview .ob-exp-item')).map(el => ({
     organization: el.querySelector('.ob-exp-org')?.value.trim() || '',
     role_title: el.querySelector('.ob-exp-role')?.value.trim() || '',
-    period: el.querySelector('.ob-exp-period')?.value.trim() || '',
+    period: readPeriodFromElement(el, 'ob-exp'),
     summary: el.querySelector('.ob-exp-summary')?.value.trim() || ''
   }));
+}
+
+function collectOnboardEducationsFromDOM() {
+  return Array.from(document.querySelectorAll('#onboard-cv-preview .ob-edu-item')).map(el => ({
+    institution: el.querySelector('.ob-edu-inst')?.value.trim() || '',
+    degree: el.querySelector('.ob-edu-deg')?.value.trim() || '',
+    period: readPeriodFromElement(el, 'ob-edu')
+  })).filter(x => x.institution && x.degree);
 }
 
 function collectCVRowsFromDOM() {
   return Array.from(document.querySelectorAll('#cv-parsed-list .cv-item')).map(el => ({
     organization: el.querySelector('.cv-org').value.trim(),
     role_title: el.querySelector('.cv-role').value.trim(),
-    period: el.querySelector('.cv-period').value.trim(),
+    period: readPeriodFromElement(el, 'cv'),
     summary: el.querySelector('.cv-summary').value.trim()
   }));
 }
@@ -637,7 +881,7 @@ function renderParsedCVRows(rows) {
       </div>
       <div class="fg" style="margin-top:8px;margin-bottom:8px;">
         <label>Period</label>
-        <input class="cv-period" value="${esc(r.period)}" placeholder="e.g., 2024 – Present" />
+        ${buildPeriodPickerHTML('cv', r.period, true)}
       </div>
       <div class="fg" style="margin-bottom:0;">
         <label>Summary (optional — drag bottom edge to expand)</label>
@@ -645,6 +889,8 @@ function renderParsedCVRows(rows) {
       </div>
     </div>
   `).join('');
+
+  wirePresentToggles(listEl, 'cv');
 
   listEl.querySelectorAll('[data-cv-remove]').forEach(btn => {
     btn.onclick = () => {
@@ -735,11 +981,12 @@ document.getElementById('onboard-cv-file').onchange = async e => {
 
     onboardParsedCV = {
       profile: data?.profile || {},
-      experiences: Array.isArray(data?.experiences) ? data.experiences : []
+      experiences: Array.isArray(data?.experiences) ? data.experiences : [],
+      educations: Array.isArray(data?.educations) ? data.educations : []
     };
 
     const p = onboardParsedCV.profile;
-    previewEl.style.maxHeight = '360px';
+    previewEl.style.maxHeight = '380px';
     previewEl.style.overflowY = 'auto';
     previewEl.innerHTML = `
       <div class="cv-item">
@@ -747,7 +994,7 @@ document.getElementById('onboard-cv-file').onchange = async e => {
         <div class="fg"><label>Headline</label><input id="ob-headline" value="${esc(p.headline || '')}" /></div>
         <div class="cv-grid">
           <div class="fg" style="margin-bottom:0;"><label>Location</label><input id="ob-location" value="${esc(p.location || '')}" /></div>
-          <div class="fg" style="margin-bottom:0;"><label>Credentials</label><input id="ob-credentials" value="${esc(p.credentials || '')}" /></div>
+          <div class="fg" style="margin-bottom:0;"><label>Credentials / Qualifications</label><input id="ob-credentials" value="${esc(p.credentials || '')}" /></div>
         </div>
         <div class="fg" style="margin-top:8px;margin-bottom:0;"><label>About</label><textarea id="ob-about" rows="2">${esc(p.about || '')}</textarea></div>
       </div>
@@ -769,7 +1016,7 @@ document.getElementById('onboard-cv-file').onchange = async e => {
           </div>
           <div class="fg" style="margin-top:8px;margin-bottom:8px;">
             <label>Period</label>
-            <input class="ob-exp-period" value="${esc(exp.period || '')}" placeholder="e.g., 2022 – Present" />
+            ${buildPeriodPickerHTML('ob-exp', exp.period || '', true)}
           </div>
           <div class="fg" style="margin-bottom:0;">
             <label>Summary (optional — drag bottom edge to expand)</label>
@@ -777,7 +1024,22 @@ document.getElementById('onboard-cv-file').onchange = async e => {
           </div>
         </div>
       `).join('')}
+      <div class="muted-xs" style="margin-top:10px;">School / University / Qualifications (optional):</div>
+      <div class="cv-item ob-edu-item" style="margin-top:6px;">
+        <div class="cv-grid">
+          <div class="fg" style="margin-bottom:0;">
+            <label>School / University</label>
+            <input class="ob-edu-inst" value="${esc(onboardParsedCV.educations[0]?.institution || '')}" placeholder="e.g., ICAI / University of Mumbai" />
+          </div>
+          <div class="fg" style="margin-bottom:0;">
+            <label>Degree / Qualification</label>
+            <input class="ob-edu-deg" value="${esc(onboardParsedCV.educations[0]?.degree || '')}" placeholder="e.g., Chartered Accountant" />
+          </div>
+        </div>
+        <div style="margin-top:8px;">${buildPeriodPickerHTML('ob-edu', onboardParsedCV.educations[0]?.period || '', false)}</div>
+      </div>
     `;
+    wirePresentToggles(previewEl, 'ob-exp');
     saveBtn.disabled = false;
     statusEl.textContent = 'Review or edit your AI-extracted details below and click Save CV to Profile.';
   } catch (err) {
@@ -827,6 +1089,17 @@ document.getElementById('btn-apply-onboard-cv').onclick = async () => {
     }
   }
 
+  const obEdus = collectOnboardEducationsFromDOM();
+  if (obEdus.length) {
+    const { error: eduErr } = await supabase
+      .from('profile_educations')
+      .insert(obEdus.map(ed => ({ profile_id: state.user.id, ...ed })));
+    if (eduErr) {
+      const existing = loadLocalEducations(state.user.id);
+      saveLocalEducations(state.user.id, [...obEdus.map((ed, i) => ({ id: `${Date.now()}-${i}`, ...ed })), ...existing]);
+    }
+  }
+
   btn.disabled = false;
   showAuthStep('credentials');
   document.getElementById('auth-modal').classList.remove('open');
@@ -841,24 +1114,44 @@ document.getElementById('btn-new-post').onclick = () => {
 document.getElementById('btn-close-post').onclick = () => document.getElementById('post-modal').classList.remove('open');
 document.getElementById('btn-publish').onclick = publishOrUpdatePost;
 
-// Profile Edit, Experience, CV & Domain Verification Events
+// Profile Edit, Photo Upload, Experience, CV & Domain Verification Events
+document.getElementById('ed-avatar-file')?.addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) return toast('Photo must be under 2 MB.');
+  pendingAvatarFile = file;
+  pendingAvatarDataUrl = await fileToDataUrl(file);
+});
+
 document.getElementById('btn-close-profile-edit').onclick = () => document.getElementById('profile-edit-modal').classList.remove('open');
 document.getElementById('btn-save-profile').onclick = async () => {
   if (!requireAuth()) return;
   const full_name = document.getElementById('ed-name').value.trim();
   if (!full_name) return toast('Name cannot be empty.');
+  const avatarUrl = await uploadAvatarIfNeeded(state.user.id);
+  const updatePayload = {
+    full_name,
+    avatar_initials: initialsFrom(full_name),
+    headline: document.getElementById('ed-headline').value.trim(),
+    location: document.getElementById('ed-location').value.trim(),
+    credentials: document.getElementById('ed-credentials').value.trim(),
+    about: document.getElementById('ed-about').value.trim()
+  };
+  if (avatarUrl) updatePayload.avatar_url = avatarUrl;
+
   const { error } = await supabase
     .from('profiles')
-    .update({
-      full_name,
-      avatar_initials: initialsFrom(full_name),
-      headline: document.getElementById('ed-headline').value.trim(),
-      location: document.getElementById('ed-location').value.trim(),
-      credentials: document.getElementById('ed-credentials').value.trim(),
-      about: document.getElementById('ed-about').value.trim()
-    })
+    .update(updatePayload)
     .eq('id', state.user.id);
-  if (error) return toast(error.message);
+  if (error && avatarUrl) {
+    delete updatePayload.avatar_url;
+    const retry = await supabase.from('profiles').update(updatePayload).eq('id', state.user.id);
+    if (retry.error) return toast(retry.error.message);
+  } else if (error) {
+    return toast(error.message);
+  }
+  pendingAvatarFile = null;
+  pendingAvatarDataUrl = '';
   document.getElementById('profile-edit-modal').classList.remove('open');
   toast('Profile saved.');
   await loadData();
