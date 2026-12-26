@@ -681,12 +681,20 @@ ${isSelf ? `
     document.getElementById('verify-modal').classList.add('open');
   });
     const eduBox = document.getElementById('edu-form-box');
-    document.getElementById('btn-add-edu').onclick = () => {
-      eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
-    };
-    document.getElementById('btn-cancel-edu').onclick = () => {
-      eduBox.style.display = 'none';
-    };
+const btnAddEdu = document.getElementById('btn-add-edu');
+if (btnAddEdu && eduBox) {
+  btnAddEdu.onclick = () => {
+    eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
+  };
+}
+const btnCancelEdu = document.getElementById('btn-cancel-edu');
+if (btnCancelEdu && eduBox) {
+  btnCancelEdu.onclick = () => {
+    eduBox.style.display = 'none';
+  };
+}
+const btnSaveEdu = document.getElementById('btn-save-edu');
+if (btnSaveEdu) btnSaveEdu.onclick = async () => {
     document.getElementById('btn-save-edu').onclick = async () => {
       const institution = document.getElementById('edu-inst').value.trim();
       const degree = document.getElementById('edu-deg').value.trim();
