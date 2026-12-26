@@ -1705,22 +1705,6 @@ async function getCurrentUserId() {
 }
 
   const wrap = document.getElementById('profile-net-actions');
-  if (!wrap) return;
-
-  const targetId = wrap.dataset.targetId;
-  const targetName = wrap.dataset.targetName || 'Member';
-  const client = getSB();
-  const myId = await getCurrentUserId();
-
-  const connBtn = document.getElementById('btn-connect-user');
-  const followBtn = document.getElementById('btn-follow-user');
-  const msgBtn = document.getElementById('btn-msg-user');
-
-  if (!client || !targetId) {
-    if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; }
-    if (followBtn) { followBtn.disabled = false; followBtn.textContent = 'Follow'; }
-    return;
-  }
 
   if (!myId) {
     if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; connBtn.onclick = () => openAuthModal('signin'); }
