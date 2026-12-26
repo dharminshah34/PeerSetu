@@ -820,17 +820,16 @@ async function handleAuthSubmit() {
     return;
   }
 
-  const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
-  btn.disabled = false;
-  if (error) return toast(error.message);
+const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
+btn.disabled = false;
+if (error) return toast(error.message);
 
-  if (authData?.session) {
-    await syncUser(authData.session);
-    await loadData();
-  }
-  closeAuthModal();
-  toast('Signed in!');
+if (authData?.session) {
+  await syncUser(authData.session);
+  await loadData();
 }
+
+document.getElementById('auth-modal')?.classList.remove('open');
 
 async function publishOrUpdatePost() {
   if (!requireAuth()) return;
