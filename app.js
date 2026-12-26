@@ -649,7 +649,9 @@ ${isSelf ? `
         toast('Profile photo updated!');
         await loadData();
       };
-    }  document.getElementById('btn-open-exp').onclick = () => {
+   } const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+
+  bindClick('btn-open-exp', () => {
     state.editingExpId = null;
     document.getElementById('exp-title').value = '';
     document.getElementById('exp-org').value = '';
@@ -661,22 +663,23 @@ ${isSelf ? `
       wirePresentToggles(mount, 'exp-edit');
     }
     document.getElementById('exp-modal').classList.add('open');
-  };
-    document.getElementById('btn-open-cv').onclick = () => {
-      document.getElementById('cv-file').value = '';
-      document.getElementById('cv-status').textContent = '';
-      document.getElementById('cv-parsed-list').innerHTML = '';
-      document.getElementById('btn-add-cv-row').style.display = 'none';
-      document.getElementById('btn-save-cv-exp').disabled = true;
-      document.getElementById('cv-modal').classList.add('open');
-    };
-    document.getElementById('btn-open-verify').onclick = () => {
-      document.getElementById('ver-email').value = prof.verified_work_email || '';
-      document.getElementById('ver-code').value = '';
-      document.getElementById('ver-code-hint').style.display = 'none';
-      document.getElementById('verify-modal').classList.add('open');
-    };
+  });
 
+  bindClick('btn-open-cv', () => {
+    document.getElementById('cv-file').value = '';
+    document.getElementById('cv-status').textContent = '';
+    document.getElementById('cv-parsed-list').innerHTML = '';
+    document.getElementById('btn-add-cv-row').style.display = 'none';
+    document.getElementById('btn-save-cv-exp').disabled = true;
+    document.getElementById('cv-modal').classList.add('open');
+  });
+
+  bindClick('btn-open-verify', () => {
+    document.getElementById('ver-email').value = prof.verified_work_email || '';
+    document.getElementById('ver-code').value = '';
+    document.getElementById('ver-code-hint').style.display = 'none';
+    document.getElementById('verify-modal').classList.add('open');
+  });
     const eduBox = document.getElementById('edu-form-box');
     document.getElementById('btn-add-edu').onclick = () => {
       eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
