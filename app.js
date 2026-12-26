@@ -1702,7 +1702,7 @@ function getSB() {
 async function getCurrentUserId() {
   const client = getSB();
   return state.user?.id || state.session?.user?.id || (await client?.auth?.getUser())?.data?.user?.id || null;
-}
+  
         openPeerMessenger(targetId, targetName);
       };
     }
