@@ -1704,7 +1704,6 @@ async function getCurrentUserId() {
   return state.user?.id || state.session?.user?.id || (await client?.auth?.getUser())?.data?.user?.id || null;
 }
 
-async function hydrateNetworkButtons() {
   const wrap = document.getElementById('profile-net-actions');
   if (!wrap) return;
 
