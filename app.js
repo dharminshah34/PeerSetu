@@ -1703,38 +1703,6 @@ async function getCurrentUserId() {
   const client = getSB();
   return state.user?.id || state.session?.user?.id || (await client?.auth?.getUser())?.data?.user?.id || null;
 }
-
-  const wrap = document.getElementById('profile-net-actions');
-
-  if (!myId) {
-    if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; connBtn.onclick = () => openAuthModal('signin'); }
-    if (followBtn) { followBtn.disabled = false; followBtn.textContent = 'Follow'; followBtn.onclick = () => openAuthModal('signin'); }
-    if (msgBtn) { msgBtn.onclick = () => openAuthModal('signin'); }
-    return;
-  }
-
-  try {
-    const [{ data: conns, error: cErr }, { data: flws, error: fErr }] = await Promise.all([
-      client.from('connections')
-        .select('*')
-        .or(`and(requester_id.eq.${myId},receiver_id.eq.${targetId}),and(requester_id.eq.${targetId},receiver_id.eq.${myId})`)
-        .limit(1),
-      client.from('follows')
-        .select('id')
-        .eq('follower_id', myId)
-        .eq('following_id', targetId)
-        .limit(1)
-    ]);
-    if (cErr) throw cErr;
-    if (fErr) throw fErr;
-
-    const conn = conns?.[0] || null;
-    const isConnected = conn?.status === 'accepted';
-    let isFollowing = Boolean(flws?.length);
-
-    if (msgBtn) {
-      msgBtn.onclick = () => {
-        if (!isConnected) return toast('Connect with this member first to send a message.');
         openPeerMessenger(targetId, targetName);
       };
     }
