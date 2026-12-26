@@ -1691,3 +1691,214 @@ async function hydrateNetworkButtons() {
     }
   }
 }
+/* =====================================================================
+   PEERSETU: NETWORK, MESSENGER, JOBS, CV APPLICATIONS & RECOMMENDATIONS
+   ===================================================================== */
+
+function getSB() {
+  return window.supabaseClient || window.sb || (typeof supabase !== 'undefined' ? supabase : null);
+}
+
+async function getCurrentUserId() {
+  const client = getSB();
+  return state.user?.id || state.session?.user?.id || (await client?.auth?.getUser())?.data?.user?.id || null;
+}
+
+async function hydrateNetworkButtons() {
+  const wrap = document.getElementById('profile-net-actions');
+  if (!wrap) return;
+
+  const targetId = wrap.dataset.targetId;
+  const targetName = wrap.dataset.targetName || 'Member';
+  const client = getSB();
+  const myId = await getCurrentUserId();
+
+  const connBtn = document.getElementById('btn-connect-user');
+  const followBtn = document.getElementById('btn-follow-user');
+  const msgBtn = document.getElementById('btn-msg-user');
+
+  if (!client || !targetId) {
+    if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; }
+    if (followBtn) { followBtn.disabled = false; followBtn.textContent = 'Follow'; }
+    return;
+  }
+
+  if (!myId) {
+    if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; connBtn.onclick = () => openAuthModal('signin'); }
+    if (followBtn) { followBtn.disabled = false; followBtn.textContent = 'Follow'; followBtn.onclick = () => openAuthModal('signin'); }
+    if (msgBtn) { msgBtn.onclick = () => openAuthModal('signin'); }
+    return;
+  }
+
+  try {
+    const [{ data: conns, error: cErr }, { data: flws, error: fErr }] = await Promise.all([
+      client.from('connections')
+        .select('*')
+        .or(`and(requester_id.eq.${myId},receiver_id.eq.${targetId}),and(requester_id.eq.${targetId},receiver_id.eq.${myId})`)
+        .limit(1),
+      client.from('follows')
+        .select('id')
+        .eq('follower_id', myId)
+        .eq('following_id', targetId)
+        .limit(1)
+    ]);
+    if (cErr) throw cErr;
+    if (fErr) throw fErr;
+
+    const conn = conns?.[0] || null;
+    const isConnected = conn?.status === 'accepted';
+    let isFollowing = Boolean(flws?.length);
+
+    if (msgBtn) {
+      msgBtn.onclick = () => {
+        if (!isConnected) return toast('Connect with this member first to send a message.');
+        openPeerMessenger(targetId, targetName);
+      };
+    }
+
+    if (followBtn) {
+      followBtn.disabled = false;
+      followBtn.textContent = isFollowing ? 'Following' : 'Follow';
+      followBtn.onclick = async () => {
+        followBtn.disabled = true;
+        const res = isFollowing
+          ? await client.from('follows').delete().eq('follower_id', myId).eq('following_id', targetId)
+          : await client.from('follows').insert({ follower_id: myId, following_id: targetId });
+        if (res.error) { followBtn.disabled = false; return toast(res.error.message); }
+        isFollowing = !isFollowing;
+        followBtn.textContent = isFollowing ? 'Following' : 'Follow';
+        toast(isFollowing ? 'Following!' : 'Unfollowed.');
+        followBtn.disabled = false;
+      };
+    }
+
+    if (connBtn) {
+      connBtn.disabled = false;
+      connBtn.className = 'btn btn-sm';
+      if (!conn) {
+        connBtn.textContent = 'Connect';
+        connBtn.onclick = async () => {
+          connBtn.disabled = true;
+          const { error } = await client.from('connections').insert({ requester_id: myId, receiver_id: targetId, status: 'pending' });
+          if (error) { connBtn.disabled = false; return toast(error.message); }
+          toast('Connection request sent.');
+          hydrateNetworkButtons();
+        };
+      } else if (conn.status === 'pending' && conn.requester_id === myId) {
+        connBtn.textContent = 'Pending (Withdraw)';
+        connBtn.className = 'btn-ghost btn-sm';
+        connBtn.onclick = async () => {
+          connBtn.disabled = true;
+          const { error } = await client.from('connections').delete().eq('id', conn.id);
+          if (error) { connBtn.disabled = false; return toast(error.message); }
+          toast('Connection request withdrawn.');
+          hydrateNetworkButtons();
+        };
+      } else if (conn.status === 'pending' && conn.receiver_id === myId) {
+        connBtn.textContent = 'Accept';
+        connBtn.onclick = async () => {
+          connBtn.disabled = true;
+          const { error } = await client.from('connections').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', conn.id);
+          if (error) { connBtn.disabled = false; return toast(error.message); }
+          toast('Connected!');
+          hydrateNetworkButtons();
+        };
+      } else {
+        connBtn.textContent = 'Connected';
+        connBtn.className = 'btn-ghost btn-sm';
+        connBtn.disabled = true;
+      }
+    }
+  } catch (err) {
+    console.error('hydrateNetworkButtons failed:', err);
+    if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; }
+    if (followBtn) { followBtn.disabled = false; followBtn.textContent = 'Follow'; }
+    toast(err.message || 'Could not load network status.');
+  }
+}
+
+async function openPeerMessenger(peerId, peerName) {
+  const client = getSB();
+  const myId = await getCurrentUserId();
+  if (!myId) return openAuthModal('signin');
+
+  const { data: conns } = await client.from('connections')
+    .select('status')
+    .or(`and(requester_id.eq.${myId},receiver_id.eq.${peerId}),and(requester_id.eq.${peerId},receiver_id.eq.${myId})`)
+    .eq('status', 'accepted')
+    .limit(1);
+  if (!conns?.length) return toast('You can only message connected peers.');
+
+  if (typeof openMessageModal === 'function') return openMessageModal(peerId, peerName);
+  const body = prompt(`Send message to ${peerName}:`);
+  if (!body || !body.trim()) return;
+  const { error } = await client.from('messages').insert({ sender_id: myId, receiver_id: peerId, body: body.trim() });
+  if (error) return toast(error.message);
+  toast('Message sent!');
+}
+
+async function postPeerJob({ title, company, designation, yearsExperience, requireRecommendations, description }) {
+  const client = getSB();
+  const myId = await getCurrentUserId();
+  if (!myId) return openAuthModal('signin');
+  if (!designation || !designation.trim()) return toast('Designation is required.');
+  if (!yearsExperience) return toast('Please select years of experience (or Any).');
+
+  const { data, error } = await client.from('jobs').insert({
+    poster_id: myId,
+    title: (title || designation).trim(),
+    company: (company || '').trim(),
+    designation: designation.trim(),
+    years_experience: yearsExperience,
+    require_recommendations: Boolean(requireRecommendations),
+    description: (description || '').trim()
+  }).select().single();
+  if (error) return toast(error.message);
+  toast('Job posted!');
+  return data;
+}
+
+async function applyToPeerJob({ jobId, cvUrl, coverNote }) {
+  const client = getSB();
+  const myId = await getCurrentUserId();
+  if (!myId) return openAuthModal('signin');
+  if (!cvUrl || !cvUrl.trim()) return toast('CV is required to apply for this job.');
+
+  const { error } = await client.from('job_applications').insert({
+    job_id: jobId,
+    applicant_id: myId,
+    cv_url: cvUrl.trim(),
+    cover_note: (coverNote || '').trim()
+  });
+  if (error) return toast(error.message);
+  toast('Application & CV sent to recruiter!');
+}
+
+async function submitJobRecommendation({ jobId, applicantId, note }) {
+  const client = getSB();
+  const myId = await getCurrentUserId();
+  if (!myId) return openAuthModal('signin');
+  if (myId === applicantId) return toast('You cannot recommend yourself.');
+
+  const { data: job, error: jErr } = await client.from('jobs')
+    .select('require_recommendations')
+    .eq('id', jobId)
+    .single();
+  if (jErr || !job) return toast('Job not found.');
+  if (!job.require_recommendations) return toast('The job poster did not request recommendations for this role.');
+
+  const { count } = await client.from('job_recommendations')
+    .select('*', { count: 'exact', head: true })
+    .eq('job_id', jobId)
+    .eq('applicant_id', applicantId);
+  if ((count || 0) >= 3) return toast('This candidate already has the maximum of 3 recommendations for this job.');
+
+  const { error } = await client.from('job_recommendations').insert({
+    job_id: jobId,
+    applicant_id: applicantId,
+    recommender_id: myId,
+    note: (note || '').trim()
+  });
+  if (error) return toast(error.message);
+  toast('Recommendation submitted!');
+}
