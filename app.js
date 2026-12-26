@@ -830,6 +830,7 @@ if (authData?.session) {
 }
 
 document.getElementById('auth-modal')?.classList.remove('open');
+  }
 
 async function publishOrUpdatePost() {
   if (!requireAuth()) return;
