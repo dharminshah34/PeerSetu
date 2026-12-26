@@ -749,7 +749,6 @@ document.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
     };
   });
  hydrateNetworkButtons();
-}
 
 function requireAuth() {
   if (state.user) return true;
