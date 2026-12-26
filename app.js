@@ -509,11 +509,15 @@ function renderProfilePage() {
               <span style="position:absolute;bottom:4px;right:4px;background:#0f172a;color:#fff;font-size:11px;padding:3px 6px;border-radius:999px;border:2px solid #fff;">✎</span>
             ` : ''}
           </div>
-         <div class="profile-cta-row">
-  ${isSelf ? `
-    <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
-    <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : `
-    <button class="btn btn-sm" id="btn-msg-user" data-id="${esc(prof.id)}" data-name="${esc(prof.full_name || 'Member')}">Message</button>`}
+       <div class="profile-cta-row">
+${isSelf ? `
+  <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
+  <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : `
+  <span id="profile-net-actions" data-target-id="${esc(prof.id)}" data-target-name="${esc(prof.full_name || 'Member')}" style="display:inline-flex;gap:6px;align-items:center;">
+    <button class="btn btn-sm" id="btn-connect-user" disabled>Loading...</button>
+    <button class="btn-ghost btn-sm" id="btn-follow-user" disabled>Follow</button>
+    <button class="btn-ghost btn-sm" id="btn-msg-user" data-id="${esc(prof.id)}" data-name="${esc(prof.full_name || 'Member')}">Message</button>
+  </span>`}
 </div>
         </div>
         <div class="profile-name">
@@ -1585,3 +1589,101 @@ document.getElementById('msg-form')?.addEventListener('submit', async (e) => {
   input.value = '';
   input.focus();
 });
+
+async function hydrateNetworkButtons() {
+  const wrap = document.getElementById('profile-net-actions');
+  if (!wrap) return;
+
+  const targetId = wrap.dataset.targetId;
+  const targetName = wrap.dataset.targetName || 'Member';
+  const myId = state.user?.id || state.session?.user?.id;
+
+  const connBtn = document.getElementById('btn-connect-user');
+  const followBtn = document.getElementById('btn-follow-user');
+  const msgBtn = document.getElementById('btn-msg-user');
+
+  // Wire Message button directly
+  if (msgBtn) {
+    msgBtn.onclick = () => openMessageModal(targetId, targetName);
+  }
+
+  // If signed out, prompt sign-in on Connect / Follow
+  if (!myId) {
+    if (connBtn) { connBtn.disabled = false; connBtn.textContent = 'Connect'; connBtn.onclick = () => openAuthModal('signin'); }
+    if (followBtn) { followBtn.disabled = false; followBtn.textContent = 'Follow'; followBtn.onclick = () => openAuthModal('signin'); }
+    return;
+  }
+
+  const [{ data: conns }, { data: flws }] = await Promise.all([
+    supabase.from('connections')
+      .select('*')
+      .or(`and(requester_id.eq.${myId},receiver_id.eq.${targetId}),and(requester_id.eq.${targetId},receiver_id.eq.${myId})`)
+      .limit(1),
+    supabase.from('follows')
+      .select('id')
+      .eq('follower_id', myId)
+      .eq('following_id', targetId)
+      .limit(1)
+  ]);
+
+  const conn = conns?.[0] || null;
+  let isFollowing = Boolean(flws?.length);
+
+  // Follow button
+  if (followBtn) {
+    followBtn.disabled = false;
+    followBtn.textContent = isFollowing ? 'Following' : 'Follow';
+    followBtn.onclick = async () => {
+      followBtn.disabled = true;
+      if (isFollowing) {
+        await supabase.from('follows').delete().eq('follower_id', myId).eq('following_id', targetId);
+        isFollowing = false;
+        followBtn.textContent = 'Follow';
+        toast('Unfollowed.');
+      } else {
+        await supabase.from('follows').insert({ follower_id: myId, following_id: targetId });
+        isFollowing = true;
+        followBtn.textContent = 'Following';
+        toast('Following!');
+      }
+      followBtn.disabled = false;
+    };
+  }
+
+  // Connect button
+  if (connBtn) {
+    connBtn.disabled = false;
+    if (!conn) {
+      connBtn.textContent = 'Connect';
+      connBtn.onclick = async () => {
+        connBtn.disabled = true;
+        const { error } = await supabase.from('connections').insert({ requester_id: myId, receiver_id: targetId, status: 'pending' });
+        if (error) { connBtn.disabled = false; return toast(error.message); }
+        toast('Connection request sent.');
+        hydrateNetworkButtons();
+      };
+    } else if (conn.status === 'pending' && conn.requester_id === myId) {
+      connBtn.textContent = 'Pending';
+      connBtn.className = 'btn-ghost btn-sm';
+      connBtn.onclick = async () => {
+        connBtn.disabled = true;
+        await supabase.from('connections').delete().eq('id', conn.id);
+        toast('Request withdrawn.');
+        hydrateNetworkButtons();
+      };
+    } else if (conn.status === 'pending' && conn.receiver_id === myId) {
+      connBtn.textContent = 'Accept';
+      connBtn.onclick = async () => {
+        connBtn.disabled = true;
+        const { error } = await supabase.from('connections').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', conn.id);
+        if (error) { connBtn.disabled = false; return toast(error.message); }
+        toast('Connected!');
+        hydrateNetworkButtons();
+      };
+    } else {
+      connBtn.textContent = 'Connected';
+      connBtn.className = 'btn-ghost btn-sm';
+      connBtn.disabled = true;
+    }
+  }
+}
