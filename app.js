@@ -680,24 +680,26 @@ ${isSelf ? `
     document.getElementById('ver-code-hint').style.display = 'none';
     document.getElementById('verify-modal').classList.add('open');
   });
-    const eduBox = document.getElementById('edu-form-box');
-const btnAddEdu = document.getElementById('btn-add-edu');
-if (btnAddEdu && eduBox) {
-  btnAddEdu.onclick = () => {
-    eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
-  };
-}
-const btnCancelEdu = document.getElementById('btn-cancel-edu');
-if (btnCancelEdu && eduBox) {
-  btnCancelEdu.onclick = () => {
-    eduBox.style.display = 'none';
-  };
-}
-const btnSaveEdu = document.getElementById('btn-save-edu');
-if (btnSaveEdu) btnSaveEdu.onclick = async () => {
-    document.getElementById('btn-save-edu').onclick = async () => {
-      const institution = document.getElementById('edu-inst').value.trim();
-      const degree = document.getElementById('edu-deg').value.trim();
+  const eduBox = document.getElementById('edu-form-box');
+  const btnAddEdu = document.getElementById('btn-add-edu');
+  if (btnAddEdu && eduBox) {
+    btnAddEdu.onclick = () => {
+      eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
+    };
+  }
+
+  const btnCancelEdu = document.getElementById('btn-cancel-edu');
+  if (btnCancelEdu && eduBox) {
+    btnCancelEdu.onclick = () => {
+      eduBox.style.display = 'none';
+    };
+  }
+
+  const btnSaveEdu = document.getElementById('btn-save-edu');
+  if (btnSaveEdu && eduBox) {
+    btnSaveEdu.onclick = async () => {
+      const institution = document.getElementById('edu-inst')?.value.trim() || '';
+      const degree = document.getElementById('edu-deg')?.value.trim() || '';
       const period = readPeriodFromElement(eduBox, 'edu');
       if (!institution || !degree) return toast('Enter school/university and qualification.');
 
@@ -756,7 +758,8 @@ document.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
       await loadData();
     };
   });
- hydrateNetworkButtons();
+  hydrateNetworkButtons();
+}
 
 function requireAuth() {
   if (state.user) return true;
