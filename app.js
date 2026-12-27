@@ -222,15 +222,21 @@ function sameQualification(a, b) {
     String(a[key] ?? '').trim() === String(b[key] ?? '').trim());
 }
 
-async function saveQualification(button, ownerId, item, draft = false) {
+async function saveQualification(button, ownerId, item, draft = false, editId = null) {
   if (state.user?.id !== ownerId || button.disabled) return;
   button.disabled = true;
   try {
     const table = supabase.from('profile_educations');
-    const check = await table.select('institution,degree,period').eq('profile_id', ownerId);
+    const check = await table.select('id,institution,degree,period').eq('profile_id', ownerId);
     if (check.error) return toast('Could not check existing qualifications. Please try again.');
-    const exists = check.data.some(row => sameQualification(row, item));
-    if (!exists) {
+    const exists = check.data.some(row => row.id !== editId && sameQualification(row, item));
+    if (editId) {
+      if (exists) return toast('Another qualification already has these details.');
+      const { institution, degree, period } = item;
+      const result = await table.update({ institution, degree, period })
+        .eq('id', editId).eq('profile_id', ownerId).select('id').single();
+      if (result.error || !result.data?.id) return toast('Update could not be confirmed. Please try again.');
+    } else if (!exists) {
       const { institution, degree, period } = item;
       const result = await table.insert({ profile_id: ownerId, institution, degree, period })
         .select('id').single();
@@ -240,7 +246,7 @@ async function saveQualification(button, ownerId, item, draft = false) {
       const remaining = loadLocalEducations(ownerId).filter(d => !sameQualification(d, item));
       saveLocalEducations(ownerId, remaining);
     }
-    toast(exists ? 'Already on your profile.' : 'Qualification saved to your profile.');
+    toast(editId ? 'Qualification updated.' : exists ? 'Already on your profile.' : 'Qualification saved to your profile.');
     await loadData();
   } finally {
     button.disabled = false;
@@ -609,7 +615,7 @@ ${isSelf ? `
               <input id="edu-deg" placeholder="e.g., Chartered Accountant, B.Com" />
             </div>
           </div>
-          <div style="margin-top:8px;">${buildPeriodPickerHTML('edu', '', false)}</div>
+          <div id="edu-dates" style="margin-top:8px;">${buildPeriodPickerHTML('edu', '', false)}</div>
           <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
             <button class="btn-ghost btn-sm" type="button" id="btn-cancel-edu">Cancel</button>
             <button class="btn btn-sm" type="button" id="btn-save-edu">Save Qualification</button>
@@ -633,7 +639,10 @@ ${isSelf ? `
               <div class="exp-org">${esc(ed.institution)}</div>
               ${ed.period ? `<div class="exp-period">${esc(ed.period)}</div>` : ''}
             </div>
-            ${isSelf ? `<button class="link-del" data-action="del-edu" data-id="${ed.id}">Remove</button>` : ''}
+            ${isSelf ? `<div style="display:flex;gap:12px">
+              <button class="read-alert" data-edit-edu="${esc(ed.id)}">Edit</button>
+              <button class="link-del" data-action="del-edu" data-id="${esc(ed.id)}">Remove</button>
+            </div>` : ''}
           </div>
         </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your university, school, or professional qualifications.' : 'No qualifications listed yet.'}</div>`}
     </div>
@@ -723,10 +732,30 @@ ${isSelf ? `
   });
   const eduBox = document.getElementById('edu-form-box');
   const btnAddEdu = document.getElementById('btn-add-edu');
-  if (btnAddEdu && eduBox) {
-    btnAddEdu.onclick = () => {
-      eduBox.style.display = eduBox.style.display === 'none' ? 'block' : 'none';
+  const btnSaveEdu = document.getElementById('btn-save-edu');
+  let editingEducation = null;
+  let initialDates = '';
+  function openEducationForm(row) {
+    if (btnSaveEdu.disabled) return;
+    editingEducation = row;
+    const institution = document.getElementById('edu-inst');
+    institution.value = row?.institution || '';
+    document.getElementById('edu-deg').value = row?.degree || '';
+    document.getElementById('edu-dates').innerHTML = buildPeriodPickerHTML('edu', row?.period || '', false);
+    initialDates = readPeriodFromElement(eduBox, 'edu');
+    btnSaveEdu.textContent = row ? 'Save changes' : 'Save Qualification';
+    eduBox.style.display = 'block';
+    institution.focus();
+    eduBox.scrollIntoView({ block: 'center' });
+  }
+  container.querySelectorAll('[data-edit-edu]').forEach(btn => {
+    btn.onclick = () => {
+      const row = edus.find(ed => ed.id === btn.dataset.editEdu);
+      if (row && state.user?.id === prof.id) openEducationForm(row);
     };
+  });
+  if (btnAddEdu && eduBox) {
+    btnAddEdu.onclick = () => openEducationForm(null);
   }
 
   const btnCancelEdu = document.getElementById('btn-cancel-edu');
@@ -736,15 +765,15 @@ ${isSelf ? `
     };
   }
 
-  const btnSaveEdu = document.getElementById('btn-save-edu');
   if (btnSaveEdu && eduBox) {
     btnSaveEdu.onclick = async () => {
       const institution = document.getElementById('edu-inst')?.value.trim() || '';
       const degree = document.getElementById('edu-deg')?.value.trim() || '';
-      const period = readPeriodFromElement(eduBox, 'edu');
+      const dates = readPeriodFromElement(eduBox, 'edu');
+      const period = editingEducation && dates === initialDates ? editingEducation.period : dates;
       if (!institution || !degree) return toast('Enter school/university and qualification.');
 
-      await saveQualification(btnSaveEdu, prof.id, { institution, degree, period });
+      await saveQualification(btnSaveEdu, prof.id, { institution, degree, period }, false, editingEducation?.id);
     };
   }
 
