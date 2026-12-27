@@ -17,6 +17,27 @@ header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.9
 .badge { font-size: 0.74rem; background: #e2e8f0; color: var(--sub); padding: 1px 7px; border-radius: 99px; }
 .tab.active .badge { background: var(--blue-bg); color: var(--blue); }
 .nav-right { display: flex; align-items: center; gap: 8px; }
+#inbox { position: relative; }
+#bell { position: relative; display: grid; place-items: center; width: 38px; height: 38px; color: var(--sub); border: 0; background: transparent; cursor: pointer; border-radius: 50%; }
+#bell:hover, #bell[aria-expanded=true] { color: var(--blue); background: var(--blue-bg); }
+#unread { position: absolute; right: -4px; top: -3px; padding: 2px 5px; background: #c52236; color: white; font: bold 11px/14px sans-serif; border-radius: 16px; }
+#alerts { position: absolute; top: 46px; right: -64px; width: min(390px, 94vw); background: white; border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 36px #0f172a22; overflow: hidden; z-index: 2; }
+.alerts-head, .alert-item { display: flex; gap: 12px; padding: 14px 16px; align-items: center; }
+.alerts-head { justify-content: space-between; }
+#alerts-list { max-height: 55vh; overflow: auto; font-size: .86rem; }
+.alert-item { border-top: 1px solid var(--border); align-items: flex-start; overflow-wrap: anywhere; }
+.alert-item.fresh { background: #f0f9ff; }
+.alert-profile, .read-alert { background: none; border: none; cursor: pointer; font: inherit; text-align: left; color: var(--text); }
+.read-alert { font-size: .78rem; color: #03699e; font-weight: 600; }
+.alert-profile:hover, .read-alert:hover { text-decoration: underline; }
+.alert-meta { display: flex; gap: 12px; color: var(--muted); font-size: .78rem; margin: 4px 0; }
+.alert-actions { display: flex; gap: 8px; margin-top: 9px; }
+@media (max-width: 1000px) {
+  #inbox { position: static; }
+  #alerts { top: 100%; right: 3vw; }
+  .nav-right { max-width: 100%; flex-wrap: wrap; }
+  .user-pill { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 .user-pill { font-size: 0.82rem; font-weight: 600; color: var(--blue); background: var(--blue-bg); border: 1px solid #bae6fd; padding: 6px 11px; border-radius: 8px; cursor: pointer; }
 .user-pill:hover { background: #bae6fd; }
 .btn { background: var(--blue); color: #fff; border: none; padding: 9px 15px; border-radius: 8px; font-weight: 600; font-size: 0.86rem; cursor: pointer; }

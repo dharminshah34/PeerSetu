@@ -31,6 +31,20 @@
     </div>
 
     <div class="nav-right">
+      <div id="inbox" hidden>
+        <button id="bell" aria-label="Notifications" aria-controls="alerts" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 2 4 0"/>
+          </svg>
+          <span id="unread" hidden></span>
+        </button>
+        <section id="alerts" aria-label="Notifications" hidden>
+          <div class="alerts-head"><strong>Notifications</strong>
+            <button id="read-all" class="read-alert" hidden>Mark all as read</button>
+          </div>
+          <div id="alerts-list">Loading…</div>
+        </section>
+      </div>
       <button class="user-pill" id="user-pill" style="display:none;"></button>
       <button class="btn-ghost" id="btn-auth">Sign In</button>
       <button class="btn" id="btn-new-post">+ New Post</button>
