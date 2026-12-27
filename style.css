@@ -112,6 +112,12 @@ header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.9
 #my-connections .badge { background:var(--blue-bg); color:#03699e; vertical-align:middle; }
 #my-connections input { margin:0 0 6px; width:100%; }
 #my-connections > button { margin-top:12px; }
+.peer-privacy { padding:12px 14px; background:var(--subtle); border-radius:10px; margin-bottom:12px; }
+.peer-privacy label { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-weight:600; font-size:.88rem; }
+.peer-privacy select { width:auto; max-width:100%; background:white; }
+.peer-privacy p, .peer-privacy [role=status]:not(:empty) { margin-top:7px; }
+.peer-privacy [role=status] { color:var(--sub); font-size:.82rem; }
+#my-connections [data-access]:not(:empty) { margin-bottom:12px; }
 .peers-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr)); gap:0 24px; }
 .peer-row, .peer-open { display:flex; align-items:center; gap:10px; min-width:0; }
 .peer-row { padding:13px 0; border-bottom:1px solid var(--border); }
