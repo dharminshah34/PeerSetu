@@ -1,3 +1,4 @@
+import { createJobs } from './jobs.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = 'https://kprmurvdzmxajomiempw.supabase.co';
@@ -274,6 +275,7 @@ async function uploadAvatarIfNeeded(userId) {
 }
 
 async function syncUser(session) {
+  if (state.user?.id !== session?.user?.id) jobsBoard.clearAccount(session?.user?.id);
   if (state.user?.id !== session?.user?.id) document.getElementById('my-connections')?.remove();
   state.user = session?.user ?? null;
   syncInbox(state.user?.id);
@@ -364,6 +366,7 @@ function setView(view, targetUserId = null) {
 }
 
 function render() {
+  jobsBoard.show(state.view === 'feed' && state.tab === 'Jobs');
   if (state.view === 'profile') {
     renderProfilePage();
     return;
@@ -373,7 +376,7 @@ function render() {
     document.getElementById(`cnt-${t}`).textContent = state.posts.filter(p => p.feed === t).length;
   });
 
-  document.getElementById('feed-title').textContent = `${state.tab} Feed`;
+  document.getElementById('feed-title').textContent = state.tab === 'Jobs' ? 'Community hiring posts' : `${state.tab} Feed`;
   document.getElementById('feed-sub').textContent = DESC[state.tab];
 
   document.getElementById('q-used').textContent = state.techUsedThisWeek;
@@ -1914,10 +1917,18 @@ listAlerts.onclick = async e => {
 };
 
 // Boot
+const jobsBoard = createJobs(document.getElementById('jobs-board'), supabase, state, esc, timeAgo, requireAuth);
+function openJobsLink() {
+  if (location.hash === '#jobs' || jobsBoard.requestId()) {
+    document.querySelector('.tab[data-tab="Jobs"]').click();
+  }
+}
+window.addEventListener('hashchange', openJobsLink);
 const messenger = createMessenger(supabase);
 const { data: { session } } = await supabase.auth.getSession();
 await syncUser(session);
 await loadData();
+openJobsLink();
 
 supabase.auth.onAuthStateChange((_event, newSession) => {
   // Run database reads after Supabase releases its sign-in lock.
@@ -2307,83 +2318,4 @@ async function hydrateNetworkButtons() {
       };
     }
   }
-}
-/* =====================================================================
-   PEERSETU: NETWORK, MESSENGER, JOBS, CV APPLICATIONS & RECOMMENDATIONS
-   ===================================================================== */
-
-function getSB() {
-  return window.supabaseClient || window.sb || (typeof supabase !== 'undefined' ? supabase : null);
-}
-
-async function getCurrentUserId() {
-  const client = getSB();
-  return state.user?.id || state.session?.user?.id || (await client?.auth?.getUser())?.data?.user?.id || null;
-}
-
-
-async function postPeerJob({ title, company, designation, yearsExperience, requireRecommendations, description }) {
-  const client = getSB();
-  const myId = await getCurrentUserId();
-  if (!myId) return openAuthModal('signin');
-  if (!designation || !designation.trim()) return toast('Designation is required.');
-  if (!yearsExperience) return toast('Please select years of experience (or Any).');
-
-  const { data, error } = await client.from('jobs').insert({
-    poster_id: myId,
-    title: (title || designation).trim(),
-    company: (company || '').trim(),
-    designation: designation.trim(),
-    years_experience: yearsExperience,
-    require_recommendations: Boolean(requireRecommendations),
-    description: (description || '').trim()
-  }).select().single();
-  if (error) return toast(error.message);
-  toast('Job posted!');
-  return data;
-}
-
-async function applyToPeerJob({ jobId, cvUrl, coverNote }) {
-  const client = getSB();
-  const myId = await getCurrentUserId();
-  if (!myId) return openAuthModal('signin');
-  if (!cvUrl || !cvUrl.trim()) return toast('CV is required to apply for this job.');
-
-  const { error } = await client.from('job_applications').insert({
-    job_id: jobId,
-    applicant_id: myId,
-    cv_url: cvUrl.trim(),
-    cover_note: (coverNote || '').trim()
-  });
-  if (error) return toast(error.message);
-  toast('Application & CV sent to recruiter!');
-}
-
-async function submitJobRecommendation({ jobId, applicantId, note }) {
-  const client = getSB();
-  const myId = await getCurrentUserId();
-  if (!myId) return openAuthModal('signin');
-  if (myId === applicantId) return toast('You cannot recommend yourself.');
-
-  const { data: job, error: jErr } = await client.from('jobs')
-    .select('require_recommendations')
-    .eq('id', jobId)
-    .single();
-  if (jErr || !job) return toast('Job not found.');
-  if (!job.require_recommendations) return toast('The job poster did not request recommendations for this role.');
-
-  const { count } = await client.from('job_recommendations')
-    .select('*', { count: 'exact', head: true })
-    .eq('job_id', jobId)
-    .eq('applicant_id', applicantId);
-  if ((count || 0) >= 3) return toast('This candidate already has the maximum of 3 recommendations for this job.');
-
-  const { error } = await client.from('job_recommendations').insert({
-    job_id: jobId,
-    applicant_id: applicantId,
-    recommender_id: myId,
-    note: (note || '').trim()
-  });
-  if (error) return toast(error.message);
-  toast('Recommendation submitted!');
 }
