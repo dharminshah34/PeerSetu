@@ -206,7 +206,8 @@ function wirePresentToggles(rootEl, prefix) {
 // --- Education Local/Supabase Persistence ---
 function loadLocalEducations(userId) {
   try {
-    return JSON.parse(localStorage.getItem(`peersetu_edu_${userId}`) || '[]');
+    const items = JSON.parse(localStorage.getItem(`peersetu_edu_${userId}`) || '[]');
+    return Array.isArray(items) ? items.filter(item => item?.id && item.institution && item.degree) : [];
   } catch {
     return [];
   }
@@ -214,6 +215,36 @@ function loadLocalEducations(userId) {
 
 function saveLocalEducations(userId, items) {
   localStorage.setItem(`peersetu_edu_${userId}`, JSON.stringify(items));
+}
+
+function sameQualification(a, b) {
+  return ['institution', 'degree', 'period'].every(key =>
+    String(a[key] ?? '').trim() === String(b[key] ?? '').trim());
+}
+
+async function saveQualification(button, ownerId, item, draft = false) {
+  if (state.user?.id !== ownerId || button.disabled) return;
+  button.disabled = true;
+  try {
+    const table = supabase.from('profile_educations');
+    const check = await table.select('institution,degree,period').eq('profile_id', ownerId);
+    if (check.error) return toast('Could not check existing qualifications. Please try again.');
+    const exists = check.data.some(row => sameQualification(row, item));
+    if (!exists) {
+      const { institution, degree, period } = item;
+      const result = await table.insert({ profile_id: ownerId, institution, degree, period })
+        .select('id').single();
+      if (result.error || !result.data?.id) return toast('Save could not be confirmed. Please try again.');
+    }
+    if (draft) {
+      const remaining = loadLocalEducations(ownerId).filter(d => !sameQualification(d, item));
+      saveLocalEducations(ownerId, remaining);
+    }
+    toast(exists ? 'Already on your profile.' : 'Qualification saved to your profile.');
+    await loadData();
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function uploadAvatarIfNeeded(userId) {
@@ -283,7 +314,8 @@ async function loadData() {
       .order('created_at', { ascending: false }),
     supabase.from('profiles').select('*'),
     supabase.from('profile_experiences').select('*').order('created_at', { ascending: false }),
-    supabase.from('profile_educations').select('*').order('created_at', { ascending: false })
+    state.user ? supabase.from('profile_educations').select('id,profile_id,institution,degree,period')
+      .order('created_at', { ascending: false }) : { data: [] }
   ]);
 
   if (postsRes.error) {
@@ -299,11 +331,8 @@ async function loadData() {
   }
   state.experiences = expRes.data || [];
 
-  const allUserIds = Object.keys(state.profilesMap);
-  const localEdus = allUserIds.flatMap(uid =>
-    loadLocalEducations(uid).map(item => ({ ...item, profile_id: uid }))
-  );
-  state.educations = eduRes.error ? localEdus : (eduRes.data || localEdus);
+  state.educationError = Boolean(eduRes.error);
+  state.educations = state.user ? (eduRes.data || []) : [];
 
   if (state.user) {
     const monday = weekStartISO();
@@ -468,7 +497,8 @@ function renderProfilePage() {
   );
   const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id));
   const exps = state.experiences.filter(e => e.profile_id === prof.id);
-  const edus = state.educations.filter(e => e.profile_id === prof.id);
+  const edus = state.user ? state.educations.filter(e => e.profile_id === prof.id) : [];
+  const drafts = isSelf ? loadLocalEducations(prof.id) : [];
 
   let activityHTML = '';
   if (state.profileTab === 'posts') {
@@ -585,7 +615,17 @@ ${isSelf ? `
             <button class="btn btn-sm" type="button" id="btn-save-edu">Save Qualification</button>
           </div>
         </div>` : ''}
-      ${edus.length ? edus.map(ed => `
+      ${drafts.map((draft, i) => `
+        <div class="exp-item">
+          <div class="exp-role">${esc(draft.degree)}</div>
+          <div class="exp-org">${esc(draft.institution)} ${esc(draft.period || '')}</div>
+          <p class="muted-sm">Browser copy · Saving to your profile makes this visible to signed-in members.</p>
+          <button class="btn btn-sm" data-save-draft="${i}">Save to profile</button>
+          <button class="link-del" data-discard-draft="${i}">Discard browser copy</button>
+        </div>`).join('')}
+      ${!state.user ? '<div class="muted-sm">Sign in to see qualifications.</div>'
+        : state.educationError ? '<div class="muted-sm">Could not load qualifications. Please refresh.</div>'
+        : edus.length ? edus.map(ed => `
         <div class="exp-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
             <div>
@@ -704,19 +744,7 @@ ${isSelf ? `
       const period = readPeriodFromElement(eduBox, 'edu');
       if (!institution || !degree) return toast('Enter school/university and qualification.');
 
-      const newItem = { id: String(Date.now()), profile_id: state.user.id, institution, degree, period };
-      const { error } = await supabase.from('profile_educations').insert({
-        profile_id: state.user.id,
-        institution,
-        degree,
-        period
-      });
-      if (error) {
-        const current = loadLocalEducations(state.user.id);
-        saveLocalEducations(state.user.id, [newItem, ...current]);
-      }
-      toast('Qualification saved.');
-      await loadData();
+      await saveQualification(btnSaveEdu, prof.id, { institution, degree, period });
     };
   }
 
@@ -750,11 +778,25 @@ document.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
     };
   });
 
+  container.querySelectorAll('[data-save-draft]').forEach(btn => {
+    btn.onclick = () => saveQualification(btn, prof.id, drafts[btn.dataset.saveDraft], true);
+  });
+  container.querySelectorAll('[data-discard-draft]').forEach(btn => {
+    btn.onclick = () => {
+      if (state.user?.id !== prof.id || !confirm('Discard this browser copy? This cannot be undone.')) return;
+      const draft = drafts[btn.dataset.discardDraft];
+      saveLocalEducations(prof.id, loadLocalEducations(prof.id).filter(d => d.id !== draft.id));
+      renderProfilePage();
+    };
+  });
   document.querySelectorAll('[data-action="del-edu"]').forEach(btn => {
     btn.onclick = async () => {
-      await supabase.from('profile_educations').delete().eq('id', btn.dataset.id);
-      const filtered = loadLocalEducations(state.user.id).filter(x => String(x.id) !== String(btn.dataset.id));
-      saveLocalEducations(state.user.id, filtered);
+      if (state.user?.id !== prof.id || !confirm('Remove this qualification from your profile?')) return;
+      btn.disabled = true;
+      const { data, error } = await supabase.from('profile_educations').delete()
+        .eq('id', btn.dataset.id).eq('profile_id', prof.id).select('id');
+      btn.disabled = false;
+      if (error || !data?.length) return toast('Removal could not be confirmed. Please refresh.');
       toast('Qualification removed.');
       await loadData();
     };
@@ -1172,11 +1214,13 @@ document.getElementById('btn-apply-onboard-cv').onclick = async () => {
   }
 
   const obEdus = collectOnboardEducationsFromDOM();
+  let educationNotice = '';
   if (obEdus.length) {
     const { error: eduErr } = await supabase
       .from('profile_educations')
       .insert(obEdus.map(ed => ({ profile_id: state.user.id, ...ed })));
     if (eduErr) {
+      educationNotice = 'Qualifications saved only in this browser. Open your profile to retry.';
       const existing = loadLocalEducations(state.user.id);
       saveLocalEducations(state.user.id, [...obEdus.map((ed, i) => ({ id: `${Date.now()}-${i}`, ...ed })), ...existing]);
     }
@@ -1185,7 +1229,7 @@ document.getElementById('btn-apply-onboard-cv').onclick = async () => {
   btn.disabled = false;
   showAuthStep('credentials');
   document.getElementById('auth-modal').classList.remove('open');
-  toast('Profile and CV experience updated!');
+  toast(educationNotice || 'Profile and CV experience updated!');
   await loadData();
 };
 
