@@ -22,7 +22,7 @@ const state = {
   user: null,
   profile: null,
   view: 'feed',          // 'feed' | 'profile'
-  profileUserId: null,   // whose LinkedIn-style profile is open
+  profileUserId: null,   // member whose profile is open
   profileTab: 'posts',   // 'posts' | 'notes' | 'upvoted'
   editingPostId: null,
   editingExpId: null,
@@ -274,6 +274,7 @@ async function uploadAvatarIfNeeded(userId) {
 }
 
 async function syncUser(session) {
+  if (state.user?.id !== session?.user?.id) document.getElementById('my-connections')?.remove();
   state.user = session?.user ?? null;
   syncInbox(state.user?.id);
   messenger.sync(state.user?.id);
@@ -485,6 +486,100 @@ function render() {
   }).join('');
 }
 
+function mountConnections(root, ownerId, chat = null) {
+  const active = () => root.isConnected && state.user?.id === ownerId;
+  root.innerHTML = `
+    <div class="sec-hdr" ${chat ? 'hidden' : ''}>
+      <h3>Connections <span class="badge"></span></h3>
+      <span class="muted-xs">Only you can see this list</span>
+    </div>
+    <input type="search" aria-label="Search connections" placeholder="Search by name or headline" hidden>
+    <div class="peers-grid" aria-live="polite">Loading connections…</div>
+    <button type="button" class="read-alert" hidden></button>`;
+  const search = chat?.search || root.querySelector('input');
+  const grid = root.querySelector('.peers-grid');
+  const total = root.querySelector('.badge');
+  const more = root.querySelector('button');
+  let people = [], expanded = false, version = 0;
+  function draw() {
+    const term = search.value.trim().toLowerCase();
+    const matches = people.filter(p => [p.full_name, p.headline].some(v => v?.toLowerCase().includes(term)));
+    total.textContent = people.length;
+    if (!chat) search.hidden = !people.length;
+    more.hidden = !!chat || matches.length <= 4;
+    more.textContent = expanded ? 'Show fewer' : 'See all ' + matches.length + ' connections';
+    grid.innerHTML = (chat || expanded ? matches : matches.slice(0, 4)).map(p => `
+      <div class="peer-row">
+        <button class="peer-open" data-profile="${esc(p.id)}">
+          ${avatarHTML(p)}
+          <span><strong>${esc(p.full_name || 'Member')}</strong>
+          <small>${esc(p.headline || 'PeerSetu Member')}</small></span>
+        </button>
+        <button class="btn-ghost btn-sm" data-chat="${esc(p.id)}"
+          aria-label="Message ${esc(p.full_name || 'member')}">Message</button>
+      </div>`).join('') || `<p class="muted-sm">${people.length ? 'No matching connections.' :
+        'Your connections will appear here when a request is accepted.'}</p>`;
+  }
+  if (!chat) search.oninput = () => { expanded = false; draw(); };
+  more.onclick = () => { expanded = !expanded; draw(); };
+  grid.onclick = e => {
+    if (!active()) return;
+    const btn = e.target.closest('button');
+    if (btn?.dataset.chat) messenger.open(btn.dataset.chat, true);
+    if (btn?.dataset.profile) {
+      if (chat) chat.close();
+      setView('profile', btn.dataset.profile);
+    }
+    if (btn?.hasAttribute('data-retry')) refresh();
+  };
+  async function refresh() {
+    if (!active()) return;
+    const request = ++version;
+    try {
+      const ids = new Set();
+      for (let start = 0; ; start += 100) {
+        const { data, error } = await supabase.from('connections')
+          .select('requester_id,receiver_id').eq('status','accepted')
+          .or(`requester_id.eq.${ownerId},receiver_id.eq.${ownerId}`)
+          .order('id').range(start, start + 99);
+        if (!active() || request !== version) return;
+        if (error) throw error;
+        for (const row of data) {
+          if (row.requester_id === ownerId) ids.add(row.receiver_id);
+          else if (row.receiver_id === ownerId) ids.add(row.requester_id);
+        }
+        if (data.length < 100) break;
+      }
+      ids.delete(ownerId);
+      const missing = [...ids].filter(id => !state.profilesMap[id]);
+      for (let i = 0; i < missing.length; i += 40) {
+        const { data, error } = await supabase.from('profiles').select('*').in('id', missing.slice(i,i+40));
+        if (!active() || request !== version) return;
+        if (error) throw error;
+        for (const p of data) state.profilesMap[p.id] = p;
+      }
+      people = [...ids].map(id => state.profilesMap[id] || { id, full_name:'Member' })
+        .sort((a,b) => (a.full_name || '').localeCompare(b.full_name || ''));
+      if (chat) chat.filter = draw;
+      draw();
+    } catch {
+      if (!active() || request !== version) return;
+      if (chat) chat.filter = null;
+      else search.hidden = true;
+      more.hidden = true;
+      total.textContent = '';
+      grid.innerHTML = '<p class="muted-sm">Could not load connections. <button class="read-alert" data-retry>Retry</button></p>';
+    }
+  }
+  root.addEventListener('refresh-peers', refresh);
+  refresh();
+}
+
+function refreshConnections() {
+  document.getElementById('chat-connections')?.dispatchEvent(new Event('refresh-peers'));
+  if (state.view === 'profile') document.getElementById('my-connections')?.dispatchEvent(new Event('refresh-peers'));
+}
+
 function renderProfilePage() {
   const targetId = state.profileUserId || state.user?.id;
   const prof = state.profilesMap[targetId];
@@ -572,6 +667,7 @@ ${isSelf ? `
       </div>
     </div>
 
+    ${isSelf ? '<section id="my-connections" class="sec-card"></section>' : ''}
     <div class="sec-card">
       <div class="sec-hdr">
         <h3>Experience & Roles</h3>
@@ -660,6 +756,7 @@ ${isSelf ? `
   `;
 
  if (isSelf) {
+    mountConnections(container.querySelector('#my-connections'), prof.id);
     document.getElementById('btn-open-edit-profile').onclick = () => {
       pendingAvatarFile = null;
       pendingAvatarDataUrl = '';
@@ -1584,6 +1681,7 @@ function syncInbox(id) {
     }, () => {
       if (owner !== id) return;
       refreshAlerts();
+      refreshConnections();
       if (state.view === 'profile') hydrateNetworkButtons();
     })
     .subscribe(status => {
@@ -1592,6 +1690,7 @@ function syncInbox(id) {
   refreshAlerts();
 }
 window.addEventListener('focus', () => refreshAlerts());
+window.addEventListener('focus', refreshConnections);
 setInterval(() => { if (!document.hidden) refreshAlerts(); }, 60000);
 
 function activeAlerts(query) {
@@ -1687,6 +1786,7 @@ listAlerts.onclick = async e => {
   toast(error ? 'Could not respond. Please try again.' : !data?.length ? 'This request is no longer pending.'
     : accept ? 'Connected!' : 'Request declined.');
   refreshAlerts();
+  refreshConnections();
   if (state.view === 'profile') hydrateNetworkButtons();
 };
 
@@ -1708,6 +1808,35 @@ function createMessenger(db) {
   const get = key => document.getElementById('msg-' + key);
   const dock = get('dock'), list = get('list'), input = get('input'), form = get('form');
   const toggle = get('toggle'), count = get('count'), back = get('back');
+  const tools = get('tools'), search = get('search'), directory = get('directory');
+  const picker = { search, close: () => view(null, true) };
+  let browsing = false;
+  function showPeople(show) {
+    const entering = show && directory.hidden;
+    browsing = show;
+    directory.hidden = !show;
+    list.hidden = show;
+    get('recent').setAttribute('aria-pressed', String(!show));
+    get('people').setAttribute('aria-pressed', String(show));
+    if (show && !directory.firstElementChild) {
+      const root = document.createElement('div');
+      root.id = 'chat-connections';
+      directory.append(root);
+      mountConnections(root, me, picker);
+    } else if (entering) directory.firstElementChild.dispatchEvent(new Event('refresh-peers'));
+    if (show) directory.scrollTop = 0;
+  }
+  search.oninput = () => {
+    showPeople(true);
+    picker.filter?.();
+  };
+  get('people').onclick = () => {
+    search.value = '';
+    showPeople(true);
+    picker.filter?.();
+    search.focus();
+  };
+  get('recent').onclick = () => { search.value = ''; showPeople(false); };
   let me, peer, channel, version = 0, session = 0, limit = 40, timer;
   const pending = new Set();
   const drafts = new Map();
@@ -1726,6 +1855,17 @@ function createMessenger(db) {
     peer = id;
     observer.disconnect();
     dock.hidden = closed;
+    tools.hidden = closed || !!peer;
+    if (closed) {
+      directory.replaceChildren();
+      picker.filter = null;
+      search.value = '';
+      browsing = false;
+    }
+    if (peer || closed) {
+      directory.hidden = true;
+      list.hidden = false;
+    } else showPeople(browsing);
     toggle.setAttribute('aria-expanded', String(!closed));
     back.hidden = !peer;
     get('title').textContent = peer ? nameOf(peer) : 'Messages';
@@ -1802,7 +1942,7 @@ function createMessenger(db) {
     return [...threads].map(([id, t]) => `<button class="chat-peer" data-peer="${esc(id)}">
       ${avatarHTML(state.profilesMap[id] || {})}<strong>${esc(nameOf(id))}</strong>
       <small>${timeAgo(t.time)}</small>${t.unread ? `<span class="chat-count">${t.unread}</span>` : ''}
-    </button>`).join('') || '<p class="chat-empty">To start a conversation, open a connected member’s profile and choose Message.</p>';
+    </button>`).join('') || '<p class="chat-empty">Search your connections above to start a conversation.</p>';
   }
   function bubble(m) {
     const mine = m.sender_id === me;

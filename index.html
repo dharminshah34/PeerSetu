@@ -91,7 +91,7 @@
   </aside>
 </main>
 
-<!-- LinkedIn-Style Profile View -->
+<!-- Profile view -->
 <main class="profile-wrap" id="profile-view" style="display:none;">
   <div class="profile-top-bar">
     <button class="btn-ghost" id="btn-back-feed">← Back to Feeds</button>
@@ -244,6 +244,14 @@
     <strong id="msg-title">Messages</strong>
     <button id="msg-close" aria-label="Close messages">×</button>
   </div>
+  <div id="msg-tools" hidden>
+    <input id="msg-search" type="search" placeholder="Search connections by name or headline" aria-label="Search my connections">
+    <div class="chat-switch">
+      <button id="msg-recent" aria-pressed="true">Recent chats</button>
+      <button id="msg-people" aria-pressed="false">All connections</button>
+    </div>
+  </div>
+  <div id="msg-directory" hidden></div>
   <div id="msg-list"></div>
   <div id="msg-status" role="status" hidden></div>
   <form id="msg-form" hidden>
