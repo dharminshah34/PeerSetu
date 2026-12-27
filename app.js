@@ -276,6 +276,7 @@ async function uploadAvatarIfNeeded(userId) {
 async function syncUser(session) {
   state.user = session?.user ?? null;
   syncInbox(state.user?.id);
+  messenger.sync(state.user?.id);
   state.profile = null;
   if (state.user) {
     const { data } = await supabase.from('profiles').select('*').eq('id', state.user.id).single();
@@ -671,13 +672,6 @@ ${isSelf ? `
       if (photoInput) photoInput.value = '';
       document.getElementById('profile-edit-modal').classList.add('open');
     };
-} else {
-  const msgBtn = document.getElementById('btn-msg-user');
-  if (msgBtn) {
-    msgBtn.onclick = () => {
-      openMessageModal(msgBtn.dataset.id, msgBtn.dataset.name);
-    };
-  }
 }
     const avatarWrap = document.getElementById('profile-avatar-click');
     const directInput = document.getElementById('direct-avatar-input');
@@ -1633,7 +1627,8 @@ async function refreshAlerts() {
   const labels = {
     follow: 'started following you.',
     connection_request: 'sent you a connection request.',
-    connection_accepted: 'accepted your connection request.'
+    connection_accepted: 'accepted your connection request.',
+    message: 'sent you a private message.'
   };
   listAlerts.innerHTML = rows.map((r, i) => {
     const p = state.profilesMap[r.actor_id] || {};
@@ -1676,7 +1671,8 @@ listAlerts.onclick = async e => {
     if (!row.is_read) markRead(row);
     if (op === 'profile') {
       showAlerts(false);
-      setView('profile', row.actor_id);
+      if (row.kind === 'message') messenger.open(row.actor_id);
+      else setView('profile', row.actor_id);
     }
     return;
   }
@@ -1695,6 +1691,7 @@ listAlerts.onclick = async e => {
 };
 
 // Boot
+const messenger = createMessenger(supabase);
 const { data: { session } } = await supabase.auth.getSession();
 await syncUser(session);
 await loadData();
@@ -1706,130 +1703,218 @@ supabase.auth.onAuthStateChange((_event, newSession) => {
     await loadData();
   }, 0);
 });
-/* ===== 1-to-1 Messaging (Supabase Realtime) ===== */
-let activeMsgPartnerId = null;
-let activeMsgChannel = null;
-
-function renderMessageBubble(m, myId) {
-  const isMine = String(m.sender_id) === String(myId);
-  const time = new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return `
-    <div style="display:flex;flex-direction:column;align-items:${isMine ? 'flex-end' : 'flex-start'};">
-      <div style="max-width:80%;padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;
-                  background:${isMine ? '#2563eb' : '#ffffff'};
-                  color:${isMine ? '#ffffff' : '#111827'};
-                  border:${isMine ? 'none' : '1px solid #e5e7eb'};">
-        ${esc(m.body)}
-      </div>
-      <span style="font-size:11px;color:#6b7280;margin-top:2px;">${time}</span>
-    </div>
-  `;
-}
-
-function setMsgDockVisible(visible) {
-  const dock = document.getElementById('msg-dock');
-  if (!dock) return;
-  dock.style.display = visible ? 'flex' : 'none';
-}
-
-function setMsgDockCollapsed(collapsed) {
-  const body = document.getElementById('msg-dock-body');
-  if (!body) return;
-  body.style.display = collapsed ? 'none' : 'flex';
-}
-
-async function openMessageModal(partnerId, partnerName = 'Member') {
-  const myId = state.user?.id || state.session?.user?.id;
-  if (!myId) {
-    alert('Please sign in to send messages.');
-    return;
+// Private messaging. A changed account or conversation invalidates pending reads.
+function createMessenger(db) {
+  const get = key => document.getElementById('msg-' + key);
+  const dock = get('dock'), list = get('list'), input = get('input'), form = get('form');
+  const toggle = get('toggle'), count = get('count'), back = get('back');
+  let me, peer, channel, version = 0, session = 0, limit = 40, timer;
+  const pending = new Set();
+  const drafts = new Map();
+  const nameOf = id => state.profilesMap[id]?.full_name || 'Member';
+  function notice(text = '') {
+    get('status').textContent = text;
+    get('status').hidden = !text;
   }
-  activeMsgPartnerId = partnerId;
-
-  const title = document.getElementById('msg-modal-title');
-  const list = document.getElementById('msg-list');
-  if (!list) return;
-
-  if (title) title.textContent = `Chat with ${partnerName}`;
-  setMsgDockCollapsed(false);
-  setMsgDockVisible(true);
-  list.innerHTML = '<div style="color:#6b7280;font-size:13px;">Loading messages…</div>';
-
-  const { data, error } = await sb
-    .from('messages')
-    .select('*')
-    .or(`and(sender_id.eq.${myId},receiver_id.eq.${partnerId}),and(sender_id.eq.${partnerId},receiver_id.eq.${myId})`)
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    list.innerHTML = `<div style="color:#dc2626;font-size:13px;">Could not load messages: ${esc(error.message)}</div>`;
-    return;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => refresh(), 150);
+  }
+  function view(id, closed = false) {
+    if (peer) drafts.set(peer, input.value);
+    version++;
+    peer = id;
+    observer.disconnect();
+    dock.hidden = closed;
+    toggle.setAttribute('aria-expanded', String(!closed));
+    back.hidden = !peer;
+    get('title').textContent = peer ? nameOf(peer) : 'Messages';
+    notice();
+    list.textContent = closed ? '' : 'Loading…';
+    input.value = drafts.get(peer) || '';
+    form.hidden = true;
+    limit = peer ? 40 : 100;
+    if (!closed) refresh(true);
+  }
+  function sync(id) {
+    if (id === me) return;
+    session++;
+    if (channel) db.removeChannel(channel);
+    channel = null;
+    me = id;
+    view(null, true);
+    drafts.clear();
+    pending.clear();
+    toggle.hidden = !me;
+    count.hidden = true;
+    toggle.setAttribute('aria-label', 'Messages');
+    if (!me) return;
+    channel = db.channel('private-inbox-' + me);
+    for (const field of ['sender_id','receiver_id']) {
+      channel.on('postgres_changes', {
+        event: '*', schema: 'public', table: 'messages', filter: field + '=eq.' + me
+      }, schedule);
+    }
+    channel.subscribe(status => { if (status === 'SUBSCRIBED') schedule(); });
+    schedule();
+  }
+  async function connected(self, other) {
+    const result = await db.from('connections').select('status').eq('status','accepted')
+      .or(`and(requester_id.eq.${self},receiver_id.eq.${other}),and(requester_id.eq.${other},receiver_id.eq.${self})`).limit(1);
+    if (result.error) throw result.error;
+    return !!result.data.length;
+  }
+  async function open(id, fromProfile = false) {
+    if (!me) return openAuthModal('signin');
+    if (!id || id === me) return;
+    const current = session;
+    if (fromProfile) {
+      try {
+        const allowed = await connected(me, id);
+        if (current !== session) return;
+        if (!allowed) return toast('Connect with this member before messaging.');
+      } catch { return toast('Could not check this connection. Please try again.'); }
+    }
+    showAlerts(false);
+    view(id);
   }
 
-  list.innerHTML = data.length
-    ? data.map(m => renderMessageBubble(m, myId)).join('')
-    : '<div style="color:#6b7280;font-size:13px;">No messages yet. Say hello!</div>';
-  list.scrollTop = list.scrollHeight;
+  // Mark only incoming bubbles that are in view in a focused tab.
+  const observer = new IntersectionObserver(async entries => {
+    if (!me || !peer || dock.hidden || document.hidden || !document.hasFocus()) return;
+    const ids = entries.filter(e => e.isIntersecting && list.contains(e.target)).map(e => e.target.dataset.unread);
+    if (!ids.length) return;
+    const current = session, partner = peer;
+    const { error } = await db.from('messages').update({ read_at: new Date().toISOString() })
+      .eq('receiver_id', me).eq('sender_id', peer).is('read_at', null).in('id', ids);
+    if (session !== current || peer !== partner) return;
+    if (error) return notice('Could not mark messages as read. Reopen to retry.');
+    refreshAlerts();
+    schedule();
+  }, { root: list });
+  function renderThreads(messages) {
+    const threads = new Map();
+    for (const m of messages) {
+      const id = m.sender_id === me ? m.receiver_id : m.sender_id;
+      if (!threads.has(id)) threads.set(id, { time: m.created_at, unread: 0 });
+      if (m.receiver_id === me && !m.read_at) threads.get(id).unread++;
+    }
+    return [...threads].map(([id, t]) => `<button class="chat-peer" data-peer="${esc(id)}">
+      ${avatarHTML(state.profilesMap[id] || {})}<strong>${esc(nameOf(id))}</strong>
+      <small>${timeAgo(t.time)}</small>${t.unread ? `<span class="chat-count">${t.unread}</span>` : ''}
+    </button>`).join('') || '<p class="chat-empty">To start a conversation, open a connected member’s profile and choose Message.</p>';
+  }
+  function bubble(m) {
+    const mine = m.sender_id === me;
+    const time = new Date(m.created_at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    return `<div class="chat-line${mine ? ' mine' : ''}" ${!mine && !m.read_at ? `data-unread="${esc(m.id)}"` : ''}>
+      <div>${esc(m.body)}</div><small>${time}${mine ? (m.read_at ? ' · Read' : ' · Sent') : ''}</small></div>`;
+  }
+  async function historyFor(filter) {
+    const data = [];
+    const fields = peer ? '*' : 'sender_id,receiver_id,created_at,read_at';
+    const max = limit + 1, token = version;
+    while (data.length < max && token === version) {
+      const size = Math.min(100, max - data.length);
+      const page = await db.from('messages').select(fields).or(filter)
+        .order('created_at',{ascending:false}).order('id',{ascending:false})
+        .range(data.length, data.length + size - 1);
+      if (page.error) throw page.error;
+      data.push(...page.data);
+      if (page.data.length < size) break;
+    }
+    return { data };
+  }
+  async function refresh(bottom = false, older = false) {
+    if (!me || document.hidden) return;
+    const token = ++version;
+    try {
+      const total = await db.from('messages').select('id', { count:'exact', head:true })
+        .eq('receiver_id', me).is('read_at', null);
+      if (version !== token) return;
+      if (total.error) throw total.error;
+      count.hidden = !total.count;
+      count.textContent = total.count > 99 ? '99+' : total.count;
+      toggle.setAttribute('aria-label', 'Messages, ' + total.count + ' unread');
+      if (dock.hidden) return;
+      const filter = peer
+        ? `and(sender_id.eq.${me},receiver_id.eq.${peer}),and(sender_id.eq.${peer},receiver_id.eq.${me})`
+        : `sender_id.eq.${me},receiver_id.eq.${me}`;
+      const [history, allowed] = await Promise.all([
+        historyFor(filter),
+        peer ? connected(me, peer) : false
+      ]);
+      if (version !== token) return;
 
-  if (activeMsgChannel) sb.removeChannel(activeMsgChannel);
-  activeMsgChannel = sb
-    .channel(`chat-${[myId, partnerId].sort().join('-')}`)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
-      const m = payload.new;
-      const isThisChat =
-        (m.sender_id === myId && m.receiver_id === partnerId) ||
-        (m.sender_id === partnerId && m.receiver_id === myId);
-      if (!isThisChat) return;
-
-      if (list.textContent.includes('No messages yet')) list.innerHTML = '';
-      list.insertAdjacentHTML('beforeend', renderMessageBubble(m, myId));
-      list.scrollTop = list.scrollHeight;
-    })
-    .subscribe();
+      const more = history.data.length > limit;
+      const rows = history.data.slice(0, limit);
+      const unknown = [...new Set([peer, ...rows.map(m => m.sender_id === me ? m.receiver_id : m.sender_id)]
+        .filter(id => id && !state.profilesMap[id]))];
+      if (unknown.length) {
+        const { data } = await db.from('profiles').select('id,full_name,avatar_url').in('id',unknown.slice(0,40));
+        if (version !== token) return;
+        for (const p of data || []) state.profilesMap[p.id] ??= p;
+      }
+      const prevHeight = list.scrollHeight, prevTop = list.scrollTop;
+      const nearEnd = prevHeight - prevTop - list.clientHeight < 60;
+      const moreBtn = more ? '<button class="read-alert" data-more>Show older messages</button>' : '';
+      observer.disconnect();
+      get('title').textContent = peer ? nameOf(peer) : 'Messages';
+      list.innerHTML = peer ? moreBtn + (rows.reverse().map(bubble).join('') ||
+        '<p class="chat-empty">No messages yet. Say hello!</p>') : renderThreads(rows) + moreBtn;
+      list.scrollTop = peer && older ? prevTop + list.scrollHeight - prevHeight :
+        peer && (bottom || nearEnd) ? list.scrollHeight : prevTop;
+      form.hidden = !allowed;
+      input.disabled = pending.has(peer);
+      notice(peer && !allowed ? 'History only. Reconnect to send messages.' : '');
+      list.querySelectorAll('[data-unread]').forEach(el => observer.observe(el));
+    } catch {
+      if (version !== token) return;
+      if (dock.hidden) return;
+      form.hidden = true;
+      notice('Could not load messages. Close and reopen to retry.');
+    }
+  }
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const body = input.value.trim(), id = peer, self = me, current = session;
+    if (!body || !self || !id || pending.has(id) || form.hidden) return;
+    pending.add(id);
+    input.disabled = true;
+    try {
+      if (!await connected(self, id)) {
+        if (session === current && peer === id) { form.hidden = true; notice('Reconnect to send messages.'); }
+        return;
+      }
+      if (session !== current || peer !== id) return;
+      const result = await db.from('messages').insert({ sender_id:self, receiver_id:id, body }).select('id').single();
+      if (result.error || !result.data?.id) throw new Error();
+      if (session !== current) return;
+      drafts.delete(id);
+      if (peer === id) input.value = '';
+      refresh(peer === id);
+    } catch {
+      if (session === current && peer === id) toast('Send could not be confirmed. Check the conversation before retrying.');
+    } finally {
+      if (session === current) {
+        pending.delete(id);
+        if (peer === id) { input.disabled = false; input.focus(); }
+      }
+    }
+  };
+  toggle.onclick = () => { showAlerts(false); view(null, !dock.hidden); };
+  get('close').onclick = () => view(null, true);
+  back.onclick = () => view(null);
+  list.onclick = e => {
+    const btn = e.target.closest('button');
+    if (btn?.dataset.peer) open(btn.dataset.peer);
+    if (btn?.hasAttribute('data-more')) { limit += 100; refresh(false,true); }
+  };
+  window.addEventListener('focus', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  setInterval(schedule, 30000);
+  return { sync, open, refresh };
 }
-
-function closeMessageModal() {
-  setMsgDockVisible(false);
-  setMsgDockCollapsed(false);
-  if (activeMsgChannel) {
-    sb.removeChannel(activeMsgChannel);
-    activeMsgChannel = null;
-  }
-  activeMsgPartnerId = null;
-}
-
-document.getElementById('btn-close-msg')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  closeMessageModal();
-});
-
-document.getElementById('msg-dock-hdr')?.addEventListener('click', () => {
-  const body = document.getElementById('msg-dock-body');
-  if (!body) return;
-  setMsgDockCollapsed(body.style.display !== 'none');
-});
-document.getElementById('msg-form')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const input = document.getElementById('msg-input');
-  const text = input?.value.trim();
-  const myId = state.user?.id || state.session?.user?.id;
-  if (!text || !myId || !activeMsgPartnerId) return;
-
-  input.disabled = true;
-  const { error } = await sb.from('messages').insert({
-    sender_id: myId,
-    receiver_id: activeMsgPartnerId,
-    body: text
-  });
-  input.disabled = false;
-
-  if (error) {
-    alert(`Message failed: ${error.message}`);
-    return;
-  }
-  input.value = '';
-  input.focus();
-});
 
 async function hydrateNetworkButtons() {
   const wrap = document.getElementById('profile-net-actions');
@@ -1843,9 +1928,8 @@ async function hydrateNetworkButtons() {
   const followBtn = document.getElementById('btn-follow-user');
   const msgBtn = document.getElementById('btn-msg-user');
 
-  // Wire Message button directly
   if (msgBtn) {
-    msgBtn.onclick = () => openMessageModal(targetId, targetName);
+    msgBtn.onclick = () => messenger.open(targetId, true);
   }
 
   // If signed out, prompt sign-in on Connect / Follow
@@ -1972,25 +2056,6 @@ async function getCurrentUserId() {
   return state.user?.id || state.session?.user?.id || (await client?.auth?.getUser())?.data?.user?.id || null;
 }
 
-async function openPeerMessenger(peerId, peerName) {
-  const client = getSB();
-  const myId = await getCurrentUserId();
-  if (!myId) return openAuthModal('signin');
-
-  const { data: conns } = await client.from('connections')
-    .select('status')
-    .or(`and(requester_id.eq.${myId},receiver_id.eq.${peerId}),and(requester_id.eq.${peerId},receiver_id.eq.${myId})`)
-    .eq('status', 'accepted')
-    .limit(1);
-  if (!conns?.length) return toast('You can only message connected peers.');
-
-  if (typeof openMessageModal === 'function') return openMessageModal(peerId, peerName);
-  const body = prompt(`Send message to ${peerName}:`);
-  if (!body || !body.trim()) return;
-  const { error } = await client.from('messages').insert({ sender_id: myId, receiver_id: peerId, body: body.trim() });
-  if (error) return toast(error.message);
-  toast('Message sent!');
-}
 
 async function postPeerJob({ title, company, designation, yearsExperience, requireRecommendations, description }) {
   const client = getSB();
