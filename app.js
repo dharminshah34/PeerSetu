@@ -1782,13 +1782,13 @@ async function hydrateNetworkButtons() {
     return;
   }
 
-  const [{ data: conns }, { data: flws }] = await Promise.all([
+  const [{ data: conns, error: connectionError }, { data: flws, error: followError }] = await Promise.all([
     supabase.from('connections')
       .select('*')
       .or(`and(requester_id.eq.${myId},receiver_id.eq.${targetId}),and(requester_id.eq.${targetId},receiver_id.eq.${myId})`)
       .limit(1),
     supabase.from('follows')
-      .select('id')
+      .select('following_id')
       .eq('follower_id', myId)
       .eq('following_id', targetId)
       .limit(1)
@@ -1798,29 +1798,46 @@ async function hydrateNetworkButtons() {
   let isFollowing = Boolean(flws?.length);
 
   // Follow button
-  if (followBtn) {
+  if (followBtn && followError) {
+    followBtn.disabled = false;
+    followBtn.textContent = 'Retry follow check';
+    followBtn.onclick = () => hydrateNetworkButtons();
+  } else if (followBtn) {
     followBtn.disabled = false;
     followBtn.textContent = isFollowing ? 'Following' : 'Follow';
     followBtn.onclick = async () => {
       followBtn.disabled = true;
-      if (isFollowing) {
-        await supabase.from('follows').delete().eq('follower_id', myId).eq('following_id', targetId);
-        isFollowing = false;
-        followBtn.textContent = 'Follow';
-        toast('Unfollowed.');
-      } else {
-        await supabase.from('follows').insert({ follower_id: myId, following_id: targetId });
-        isFollowing = true;
-        followBtn.textContent = 'Following';
-        toast('Following!');
+      try {
+        const pair = { follower_id: myId, following_id: targetId };
+        const table = supabase.from('follows');
+        const action = isFollowing ? table.delete().match(pair) : table.insert(pair);
+        const { data, error } = await action.select('following_id');
+        if (error || !data?.length) {
+          toast(error?.code === '42501' ? 'Permission denied. Follow status could not be updated.'
+            : 'Could not confirm the change. Checking follow status again.');
+          return await hydrateNetworkButtons();
+        }
+        isFollowing = !isFollowing;
+        followBtn.textContent = isFollowing ? 'Following' : 'Follow';
+        toast(isFollowing ? 'Following!' : 'Unfollowed.');
+      } catch {
+        toast('Unable to confirm follow status. Please refresh.');
+      } finally {
+        followBtn.disabled = false;
       }
-      followBtn.disabled = false;
     };
   }
 
   // Connect button
   if (connBtn) {
     connBtn.disabled = false;
+    connBtn.title = '';
+    connBtn.className = 'btn btn-sm';
+    if (connectionError) {
+      connBtn.textContent = 'Retry connection check';
+      connBtn.onclick = () => hydrateNetworkButtons();
+      return;
+    }
     if (!conn) {
       connBtn.textContent = 'Connect';
       connBtn.onclick = async () => {
@@ -1835,9 +1852,10 @@ async function hydrateNetworkButtons() {
       connBtn.className = 'btn-ghost btn-sm';
       connBtn.onclick = async () => {
         connBtn.disabled = true;
-        await supabase.from('connections').delete().eq('id', conn.id);
-        toast('Request withdrawn.');
-        hydrateNetworkButtons();
+        const { data, error } = await supabase.from('connections').delete()
+          .eq('id', conn.id).eq('status', 'pending').eq('requester_id', myId).select('id');
+        toast(error ? 'Could not withdraw the request.' : data?.length ? 'Request withdrawn.' : 'Request is no longer pending.');
+        return hydrateNetworkButtons();
       };
     } else if (conn.status === 'pending' && conn.receiver_id === myId) {
       connBtn.textContent = 'Accept';
@@ -1851,7 +1869,20 @@ async function hydrateNetworkButtons() {
     } else {
       connBtn.textContent = 'Connected';
       connBtn.className = 'btn-ghost btn-sm';
-      connBtn.disabled = true;
+      connBtn.title = 'Click to disconnect';
+      connBtn.onclick = async () => {
+        if (!window.confirm(`Disconnect from ${targetName}? You will need a new request to reconnect.`)) return;
+        connBtn.disabled = true;
+        const { data, error } = await supabase.from('connections').delete()
+          .eq('id', conn.id).eq('status', 'accepted').select('id');
+        if (error) {
+          connBtn.disabled = false;
+          return toast('Could not disconnect. Please try again.');
+        }
+        toast(data?.length ? 'Disconnected.' : 'This connection has already been removed.');
+        refreshAlerts();
+        return hydrateNetworkButtons();
+      };
     }
   }
 }
