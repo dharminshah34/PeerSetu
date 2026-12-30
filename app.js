@@ -1,4 +1,3 @@
-import { createJobs } from './jobs.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = 'https://kprmurvdzmxajomiempw.supabase.co';
@@ -7,7 +6,6 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const DESC = {
   Technical: 'Deep domain discussions, architecture teardowns, and practitioner playbooks.',
-  Jobs: 'Direct hiring posts, transparent comp bands, and verified referrals.',
   General: 'Career milestones, reflections, and broader industry conversations.'
 };
 const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
@@ -275,7 +273,6 @@ async function uploadAvatarIfNeeded(userId) {
 }
 
 async function syncUser(session) {
-  if (state.user?.id !== session?.user?.id) jobsBoard.clearAccount(session?.user?.id);
   if (state.user?.id !== session?.user?.id) document.getElementById('my-connections')?.remove();
   state.user = session?.user ?? null;
   syncInbox(state.user?.id);
@@ -321,6 +318,7 @@ async function loadData() {
           author:profiles!post_replies_author_id_fkey(id, full_name, verified_domain)
         )
       `)
+      .in('feed', Object.keys(DESC))
       .order('created_at', { ascending: false }),
     supabase.from('profiles').select('*'),
     supabase.from('profile_experiences').select('*').order('created_at', { ascending: false }),
@@ -366,17 +364,16 @@ function setView(view, targetUserId = null) {
 }
 
 function render() {
-  jobsBoard.show(state.view === 'feed' && state.tab === 'Jobs');
   if (state.view === 'profile') {
     renderProfilePage();
     return;
   }
 
-  ['Technical', 'Jobs', 'General'].forEach(t => {
+  Object.keys(DESC).forEach(t => {
     document.getElementById(`cnt-${t}`).textContent = state.posts.filter(p => p.feed === t).length;
   });
 
-  document.getElementById('feed-title').textContent = state.tab === 'Jobs' ? 'Community hiring posts' : `${state.tab} Feed`;
+  document.getElementById('feed-title').textContent = `${state.tab} Feed`;
   document.getElementById('feed-sub').textContent = DESC[state.tab];
 
   document.getElementById('q-used').textContent = state.techUsedThisWeek;
@@ -384,8 +381,8 @@ function render() {
   bar.style.width = `${Math.min(100, (state.techUsedThisWeek / 2) * 100)}%`;
   bar.classList.toggle('full', state.techUsedThisWeek >= 2);
   document.getElementById('q-note').textContent = state.user
-    ? 'Capped at 2 Technical posts/week to reward depth. Jobs & General remain unlimited.'
-    : 'Sign in to track your weekly Technical post allowance. Jobs & General remain unlimited.';
+    ? 'You can publish 2 Technical posts per week. General posts are unlimited.'
+    : 'Sign in to track your weekly Technical post allowance. General posts are unlimited.';
 
   document.getElementById('tags').innerHTML = TAGS.map(g => {
     const count = state.posts.filter(p => p.feed === state.tab && (g === 'All' || p.tag === g)).length;
@@ -1917,18 +1914,10 @@ listAlerts.onclick = async e => {
 };
 
 // Boot
-const jobsBoard = createJobs(document.getElementById('jobs-board'), supabase, state, esc, timeAgo, requireAuth);
-function openJobsLink() {
-  if (location.hash === '#jobs' || jobsBoard.requestId()) {
-    document.querySelector('.tab[data-tab="Jobs"]').click();
-  }
-}
-window.addEventListener('hashchange', openJobsLink);
 const messenger = createMessenger(supabase);
 const { data: { session } } = await supabase.auth.getSession();
 await syncUser(session);
 await loadData();
-openJobsLink();
 
 supabase.auth.onAuthStateChange((_event, newSession) => {
   // Run database reads after Supabase releases its sign-in lock.

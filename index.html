@@ -26,7 +26,6 @@
 
     <div class="tabs" id="feed-tabs">
       <button class="tab active" data-tab="Technical">Technical <span class="badge" id="cnt-Technical">0</span></button>
-      <button class="tab" data-tab="Jobs">Jobs <span class="badge" id="cnt-Jobs">0</span></button>
       <button class="tab" data-tab="General">General <span class="badge" id="cnt-General">0</span></button>
     </div>
 
@@ -58,7 +57,6 @@
   </div>
 </header>
 
-<div id="jobs-board" hidden></div>
 <!-- Feed View -->
 <main class="wrap" id="feed-view">
   <aside>
@@ -70,7 +68,7 @@
       <div class="label-sm">Weekly Technical Quota</div>
       <div class="quota-num"><span id="q-used">0</span> / 2 posts used</div>
       <div class="bar-bg"><div class="bar-fill" id="q-bar" style="width:0%"></div></div>
-      <div class="muted-xs" id="q-note">Sign in to track your weekly Technical post allowance. Jobs & General remain unlimited.</div>
+      <div class="muted-xs" id="q-note">Sign in to track your weekly Technical post allowance. General posts are unlimited.</div>
     </div>
   </aside>
 
@@ -85,7 +83,7 @@
   <aside>
     <div class="card">
       <div class="label-sm">How PeerSetu Stays Clean</div>
-      <div class="rule"><strong>1. Strict Feed Separation</strong>Hiring belongs in Jobs. Career updates belong in General.</div>
+      <div class="rule"><strong>1. Choose the right feed</strong>Share professional knowledge in Technical and career updates in General.</div>
       <div class="rule"><strong>2. Community Notes</strong>Peers attach verified context or corrections directly to Technical posts.</div>
       <div class="rule"><strong>3. Fluff Auto-Routing</strong>3 unique peer flags automatically move a Technical post into General.</div>
     </div>
@@ -107,7 +105,6 @@
     <div class="fg" id="post-feed-group"><label>Feed</label>
       <select id="in-feed">
         <option value="Technical">Technical (Counts toward 2/week quota)</option>
-        <option value="Jobs">Jobs (Hiring & Referrals)</option>
         <option value="General">General (Milestones & Discussions)</option>
       </select>
     </div>
@@ -260,6 +257,6 @@
     <button class="btn" type="submit">Send</button>
   </form>
 </section>
-<script type="module" src="app.js?v=jobs1"></script>
+<script type="module" src="app.js?v=community1"></script>
 </body>
 </html>
