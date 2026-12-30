@@ -1,10 +1,15 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {rank, searchSubjects, kinds, statusOf} from './community.mjs';
+
+// Enable only after the community schema and access rules are verified.
+const communityEnabled = true;
 
 const SUPABASE_URL = 'https://kprmurvdzmxajomiempw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_D5eQUn40clq0kPyU0OEi9Q_ysos_A71';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const DESC = {
+  ...(communityEnabled ? {'Q&A':'Ask a professional question. Questions do not use your weekly allowance.'} : {}),
   Technical: 'Deep domain discussions, architecture teardowns, and practitioner playbooks.',
   General: 'Career milestones, reflections, and broader industry conversations.'
 };
@@ -34,6 +39,100 @@ const state = {
   educations: [],
   techUsedThisWeek: 0
 };
+
+const options = {mode:'Discover', peers:new Set(), interests:[], worldwide:false, filter:''};
+let postSubjects = [];
+const modes = ['My Peers','Discover','Trending'];
+const preferenceKey = () => 'peersetu:feed:' + (state.user?.id || 'guest');
+function rememberFeed() {
+  const {mode, interests, worldwide} = options;
+  try { localStorage.setItem(preferenceKey(), JSON.stringify({mode, interests, worldwide})); }
+  catch { toast('Preferences will last for this session only.'); }
+}
+function restoreFeed() {
+  let prefs;
+  try { prefs = JSON.parse(localStorage.getItem(preferenceKey())); } catch {}
+  options.mode = modes.includes(prefs?.mode) ? prefs.mode : 'Discover';
+  options.interests = Array.isArray(prefs?.interests) ? prefs.interests : [];
+  options.worldwide = !!prefs?.worldwide;
+  options.filter = '';
+  options.peers.clear();
+}
+async function loadPeers(uid) {
+  if (!uid) return;
+  const [friends, follows] = await Promise.all([
+    supabase.from('connections').select('requester_id,receiver_id').eq('status','accepted')
+      .or(`requester_id.eq.${uid},receiver_id.eq.${uid}`),
+    supabase.from('follows').select('following_id').eq('follower_id',uid)
+  ]);
+  if (state.user?.id !== uid) return;
+  const ids = (friends.data || []).map(x=>x.requester_id===uid ? x.receiver_id : x.requester_id);
+  options.peers = new Set([...ids,...(follows.data || []).map(x=>x.following_id)]);
+  if (friends.error || follows.error) toast('Some connections could not be loaded.');
+}
+
+function subjectPicker(id, selected, label, save, available = null) {
+  const el = document.getElementById(id);
+  el.hidden = available?.size === 0;
+  if (el.hidden) return;
+  el.innerHTML = '<div class="label-sm">'+label+'</div><div class="chosen"></div><input type="search" aria-label="'+label+'" placeholder="Search subjects"><div class="matches"></div>';
+  const input = el.querySelector('input');
+  const choices = el.querySelector('.matches');
+  const draw = () => {
+    const term = input.value.trim();
+    const visible = s => !available || available.has(s);
+    el.querySelector('.chosen').innerHTML = selected.filter(visible).map(s=>`<button type="button" class="act on" data-topic="${esc(s)}">${esc(s)} ×</button>`).join('');
+    const list = term ? searchSubjects(term).filter(s=>visible(s) && !selected.includes(s)).slice(0,8) : [];
+    choices.innerHTML = list.map(s=>`<button type="button" data-topic="${esc(s)}">+ ${esc(s)}</button>`).join('') ||
+      (term ? (available ? '<small>No other matching subjects with posts in this feed.</small>' :
+        '<small>No more matches. You can continue without this subject.</small>') : '');
+  };
+  input.oninput = draw;
+  el.onclick = e => {
+    const s = e.target.closest('[data-topic]')?.dataset.topic;
+    if (!s) return;
+    if (selected.includes(s)) selected.splice(selected.indexOf(s),1);
+    else selected.push(s);
+    input.value = '';
+    draw();
+    save?.();
+  };
+  draw();
+}
+
+function feedOptions() {
+  const el = document.getElementById('feed-options');
+  el.hidden = false;
+  const filters = kinds[state.tab] || ['Unanswered','Active','Solved'];
+  el.innerHTML = modes.map(m=>`<button data-mode="${m}" aria-pressed="${options.mode===m}">${m}</button>`).join('')+
+    (options.mode==='Trending' ? '<select aria-label="Trending audience"><option>For you</option><option '+(options.worldwide?'selected':'')+'>Across PeerSetu</option></select>' : '')+
+    '<select aria-label="Content filter"><option value="">'+(kinds[state.tab]?'All reactions':'All questions')+'</option>'+
+    filters.map(k=>`<option ${options.filter===k?'selected':''}>${k}</option>`).join('')+'</select>';
+  el.onclick = async e => {
+    const mode = e.target.dataset.mode;
+    if (!mode || (mode==='My Peers' && !requireAuth())) return;
+    options.mode = mode;
+    rememberFeed();
+    if (mode==='My Peers') await loadPeers(state.user?.id);
+    render();
+  };
+  el.onchange = e => {
+    if (e.target === el.lastElementChild) options.filter = e.target.value;
+    else options.worldwide = !!e.target.selectedIndex;
+    rememberFeed();
+    render();
+  };
+}
+
+function reactionBar(p,uid) {
+  const votes = p.peer_reactions || [];
+  const mine = votes.filter(v=>v.user_id===uid);
+  const counts = kinds[p.feed].map(kind=>[kind,votes.filter(v=>v.kind===kind).length]);
+  const summary = counts.filter(([,n])=>n).map(([k,n])=>k+' '+n).join(' · ');
+  if (p.author_id===uid) return '<small>'+summary+'</small>';
+  return `<details class="reactions"><summary>♡ React · ${mine.length}/2 ${summary}</summary>
+    ${counts.map(([k])=>`<button class="act" aria-pressed="${mine.some(v=>v.kind===k)}" data-action="react" data-id="${esc(p.id)}" data-kind="${k}">${k}</button>`).join('')}</details>`;
+}
 
 let onboardParsedCV = { profile: null, experiences: [], educations: [] };
 let pendingAvatarDataUrl = '';
@@ -273,8 +372,10 @@ async function uploadAvatarIfNeeded(userId) {
 }
 
 async function syncUser(session) {
+  if (state.user?.id !== session?.user?.id) document.getElementById('search-panel').close();
   if (state.user?.id !== session?.user?.id) document.getElementById('my-connections')?.remove();
   state.user = session?.user ?? null;
+  if (communityEnabled) restoreFeed();
   syncInbox(state.user?.id);
   messenger.sync(state.user?.id);
   state.profile = null;
@@ -300,11 +401,13 @@ function updateAuthUI() {
 }
 
 async function loadData() {
+  const ownerId = state.user?.id;
   const [postsRes, profilesRes, expRes, eduRes] = await Promise.all([
     supabase
       .from('posts')
       .select(`
         id, author_id, feed, tag, title, body, moved_from_tech, created_at,
+        ${communityEnabled ? 'subjects, accepted_reply_id, peer_reactions(user_id,kind,slot),' : ''}
         author:profiles!posts_author_id_fkey(id, full_name, headline, avatar_initials, verified_domain),
         post_upvotes(user_id),
         fluff_flags(user_id),
@@ -323,8 +426,10 @@ async function loadData() {
     supabase.from('profiles').select('*'),
     supabase.from('profile_experiences').select('*').order('created_at', { ascending: false }),
     state.user ? supabase.from('profile_educations').select('id,profile_id,institution,degree,period')
-      .order('created_at', { ascending: false }) : { data: [] }
+      .order('created_at', { ascending: false }) : { data: [] },
+    communityEnabled && loadPeers(ownerId)
   ]);
+  if (ownerId !== state.user?.id) return;
 
   if (postsRes.error) {
     toast('Database error: ' + postsRes.error.message);
@@ -354,16 +459,16 @@ async function loadData() {
   render();
 }
 
-function setView(view, targetUserId = null) {
+function setView(view, targetUserId = null, linkedPost = null) {
   state.view = view;
   if (targetUserId) state.profileUserId = targetUserId;
   document.getElementById('feed-view').style.display = view === 'feed' ? 'grid' : 'none';
   document.getElementById('profile-view').style.display = view === 'profile' ? 'block' : 'none';
   document.getElementById('feed-tabs').style.display = view === 'feed' ? 'flex' : 'none';
-  render();
+  render(linkedPost);
 }
 
-function render() {
+function render(linkedPost = null) {
   if (state.view === 'profile') {
     renderProfilePage();
     return;
@@ -373,7 +478,9 @@ function render() {
     document.getElementById(`cnt-${t}`).textContent = state.posts.filter(p => p.feed === t).length;
   });
 
-  document.getElementById('feed-title').textContent = `${state.tab} Feed`;
+  const questions = state.tab === 'Q&A';
+  document.getElementById('feed-title').textContent = questions ? 'Community Q&A' : `${state.tab} Feed`;
+  document.getElementById('btn-new-post').textContent = questions ? '+ Ask question' : '+ New Post';
   document.getElementById('feed-sub').textContent = DESC[state.tab];
 
   document.getElementById('q-used').textContent = state.techUsedThisWeek;
@@ -384,17 +491,55 @@ function render() {
     ? 'You can publish 2 Technical posts per week. General posts are unlimited.'
     : 'Sign in to track your weekly Technical post allowance. General posts are unlimited.';
 
+  let feedPosts = state.posts.filter(p => p.feed === state.tab);
+  if (communityEnabled) {
+    feedOptions();
+    const available = new Set(feedPosts.flatMap(p=>p.subjects || []));
+    subjectPicker('interests',options.interests,'My interests',()=>{
+      state.tag = 'All';
+      rememberFeed();
+      render();
+    },available);
+    const active = options.interests.filter(s=>available.has(s));
+    feedPosts = rank(feedPosts,options).filter(p=>
+      (p === linkedPost || !active.length || active.some(s=>p.subjects?.includes(s))) &&
+      (!options.filter || (p.feed==='Q&A' ? statusOf(p)===options.filter :
+        p.peer_reactions?.some(v=>v.kind===options.filter))));
+  }
+  if (!feedPosts.some(p=>p.tag===state.tag)) state.tag = 'All';
   document.getElementById('tags').innerHTML = TAGS.map(g => {
-    const count = state.posts.filter(p => p.feed === state.tab && (g === 'All' || p.tag === g)).length;
+    const count = feedPosts.filter(p => g === 'All' || p.tag === g).length;
+    if (!count && g !== 'All') return '';
     return `<button class="tag-btn ${state.tag === g ? 'active' : ''}" data-tag="${esc(g)}">
       <span>${esc(g)}</span><span>${count}</span>
     </button>`;
   }).join('');
 
-  const list = state.posts.filter(p => p.feed === state.tab && (state.tag === 'All' || p.tag === state.tag));
+  const list = feedPosts.filter(p => state.tag === 'All' || p.tag === state.tag);
   const container = document.getElementById('posts');
 
   if (!list.length) {
+    if (communityEnabled) {
+      if (!state.posts.some(p=>p.feed===state.tab)) {
+        const prompt = questions ? 'What professional problem are you working on?' :
+          'Be the first to share a ' + state.tab + ' post.';
+        container.innerHTML = `<div class="card"><p>${esc(prompt)}</p>
+          <button class="read-alert">${questions?'Ask the first question':'Create a post'}</button>
+          ${state.posts.some(p=>p.feed==='General')?'<button class="btn-ghost btn-sm">Browse General</button>':''}</div>`;
+        container.querySelector('.read-alert').onclick = () => document.getElementById('btn-new-post').click();
+        const browse = container.querySelector('.btn-ghost');
+        if (browse) browse.onclick = () => {
+          options.mode='Discover';
+          document.querySelector('[data-tab="General"]').click();
+        };
+        return;
+      }
+      container.innerHTML = '<div class="card">No matching posts yet. <button class="read-alert">Browse Discover</button></div>';
+      container.querySelector('button').onclick = () => {
+        state.tag='All'; options.filter=''; options.mode='Discover'; rememberFeed(); render();
+      };
+      return;
+    }
     container.innerHTML = `<div class="card muted-center">No posts in <strong>${esc(state.tab)}</strong> yet. Click <strong>+ New Post</strong> to publish the first one!</div>`;
     return;
   }
@@ -410,7 +555,7 @@ function render() {
     const isOwner = uid && p.author_id === uid;
 
     return `
-      <article class="post">
+      <article class="post" id="post-${esc(p.id)}">
         <div class="post-top">
           <div class="author" data-action="open-profile" data-uid="${p.author_id}">
             ${avatarHTML(p.author, 'avatar')}
@@ -427,8 +572,11 @@ function render() {
             <span class="pill">${esc(p.tag)}</span>
           </div>
         </div>
+        ${p.feed==='Q&A' ? '<span class="pill">'+statusOf(p)+'</span>' : ''}
         <h3>${esc(p.title)}</h3>
         <p>${esc(p.body)}</p>
+        ${(p.subjects||[]).map(s=>`<span class="pill">${esc(s)}</span>`).join(' ')}
+        ${communityEnabled && kinds[p.feed] ? reactionBar(p,uid) : ''}
 
         ${notes.map(n => {
           const votes = n.note_votes || [];
@@ -456,12 +604,16 @@ function render() {
                   ${uid && r.author_id === uid ? `<button class="link-del" data-action="del-reply" data-id="${r.id}">Delete</button>` : ''}
                 </div>
                 <div>${esc(r.body)}</div>
+                ${p.feed!=='Q&A' ? '' : r.id===p.accepted_reply_id ? '<strong>✓ Accepted solution</strong>' :
+                  isOwner && uid!==r.author_id && !p.accepted_reply_id ?
+                    `<button class="read-alert" data-action="accept" data-id="${p.id}" data-answer="${r.id}">Accept solution</button>` : ''}
               </div>`).join('')}
           </div>` : ''}
 
         <div class="actions">
-          <button class="act ${upOn ? 'on' : ''}" data-action="upvote" data-id="${p.id}">▲ ${upvotes.length}</button>
-          <button class="act" data-action="toggle-reply" data-id="${p.id}">💬 Reply (${replies.length})</button>
+          ${communityEnabled ? '' : `<button class="act ${upOn ? 'on' : ''}" data-action="upvote" data-id="${p.id}">▲ ${upvotes.length}</button>`}
+          <button class="act" data-action="toggle-reply" data-id="${p.id}">💬 ${p.feed==='Q&A'?'Answer':'Reply'} (${replies.length})</button>
+          <button class="act" data-action="share" data-id="${p.id}">↗ Share</button>
           ${p.feed === 'Technical' ? `
             <button class="act" data-action="toggle-note" data-id="${p.id}">+ Community Note</button>
             <button class="act fluff ${flagOn ? 'on' : ''}" data-action="flag-fluff" data-id="${p.id}">
@@ -720,7 +872,8 @@ function renderProfilePage() {
       .filter(n => n.author_id === prof.id)
       .map(n => ({ ...n, postTitle: p.title, postFeed: p.feed }))
   );
-  const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id));
+  const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id) ||
+    p.peer_reactions?.some(v=>v.user_id===prof.id));
   const exps = state.experiences.filter(e => e.profile_id === prof.id);
   const edus = state.user ? state.educations.filter(e => e.profile_id === prof.id) : [];
   const drafts = isSelf ? loadLocalEducations(prof.id) : [];
@@ -750,7 +903,7 @@ function renderProfilePage() {
             <div class="exp-period">${esc(p.feed)} • ${esc(p.author?.full_name || 'Peer')}</div>
             <div class="exp-role">${esc(p.title)}</div>
           </div>`).join('')
-      : `<div class="muted-sm">No upvoted posts yet.</div>`;
+      : `<div class="muted-sm">No reactions yet.</div>`;
   }
 
   container.innerHTML = `
@@ -872,7 +1025,7 @@ ${isSelf ? `
       <div class="subtabs">
         <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
         <button class="subtab ${state.profileTab === 'notes' ? 'active' : ''}" data-ptab="notes">Community Notes (${userNotes.length})</button>
-        <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Upvoted (${upvotedPosts.length})</button>
+        <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Reacted to (${upvotedPosts.length})</button>
       </div>
       <div>${activityHTML}</div>
     </div>
@@ -1072,10 +1225,26 @@ function openAuthModal(mode = 'signin') {
   document.getElementById('auth-modal').classList.add('open');
 }
 
+function setComposerLabels() {
+  const question = document.getElementById('in-feed').value === 'Q&A';
+  const editing = !!state.editingPostId;
+  document.getElementById('post-modal-title').textContent = question
+    ? (editing ? 'Edit question' : 'Ask the community') : (editing ? 'Edit Post' : 'Create a Post');
+  document.getElementById('btn-publish').textContent = editing ? 'Save Changes' : question ? 'Ask question' : 'Publish';
+  document.querySelector('label[for="in-title"]').textContent = question ? 'Question' : 'Headline';
+  document.getElementById('in-title').placeholder = question ? 'What would you like help with?' : 'Share a concrete takeaway';
+  document.getElementById('in-body').placeholder = question ? 'Add context and what you have already tried' : 'Share examples, results or lessons learned';
+}
+document.getElementById('in-feed').onchange = setComposerLabels;
+
 function openPostModal(editPost = null) {
+  if (communityEnabled) {
+    postSubjects = [...(editPost?.subjects || [])];
+    subjectPicker('post-subjects',postSubjects,'Post subjects');
+  }
   state.editingPostId = editPost ? editPost.id : null;
-  document.getElementById('post-modal-title').textContent = editPost ? 'Edit Post' : 'Create a Post';
-  document.getElementById('btn-publish').textContent = editPost ? 'Save Changes' : 'Publish';
+  document.getElementById('in-feed').value = editPost?.feed || state.tab;
+  setComposerLabels();
   document.getElementById('post-feed-group').style.display = editPost ? 'none' : 'block';
 
   if (editPost) {
@@ -1083,7 +1252,6 @@ function openPostModal(editPost = null) {
     document.getElementById('in-title').value = editPost.title;
     document.getElementById('in-body').value = editPost.body;
   } else {
-    document.getElementById('in-feed').value = state.tab;
     document.getElementById('in-title').value = '';
     document.getElementById('in-body').value = '';
   }
@@ -1150,7 +1318,7 @@ async function publishOrUpdatePost() {
   if (state.editingPostId) {
     const { error } = await supabase
       .from('posts')
-      .update({ tag, title, body })
+      .update({ tag, title, body, ...(communityEnabled ? {subjects:postSubjects} : {}) })
       .eq('id', state.editingPostId)
       .eq('author_id', state.user.id);
     btn.disabled = false;
@@ -1163,6 +1331,7 @@ async function publishOrUpdatePost() {
 
   const feed = document.getElementById('in-feed').value;
   const { error } = await supabase.from('posts').insert({
+    ...(communityEnabled ? {subjects:postSubjects} : {}),
     author_id: state.user.id,
     feed,
     tag,
@@ -1174,6 +1343,9 @@ async function publishOrUpdatePost() {
 
   document.getElementById('post-modal').classList.remove('open');
   state.tab = feed;
+  state.tag = 'All';
+  options.filter = '';
+  options.mode = 'Discover';
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === feed));
   setView('feed');
   toast(`Published to ${feed}`);
@@ -1270,6 +1442,7 @@ function renderParsedCVRows(rows) {
 
 // Header & Navigation Events
 document.getElementById('brand-home').onclick = () => {
+  options.filter = '';
   state.tab = 'Technical';
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'Technical'));
   setView('feed');
@@ -1286,6 +1459,8 @@ document.getElementById('user-pill').onclick = () => {
 document.querySelectorAll('.tab').forEach(btn => {
   btn.onclick = () => {
     state.tab = btn.dataset.tab;
+    options.filter = '';
+    state.tag = 'All';
     document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     setView('feed');
@@ -1672,6 +1847,8 @@ document.getElementById('posts').onclick = async e => {
   const action = btn.dataset.action;
   const id = btn.dataset.id;
 
+  if (action === 'share') return sharePost(id);
+
   if (action === 'toggle-note') {
     if (!requireAuth()) return;
     document.getElementById(`cmp-note-${id}`)?.classList.toggle('open');
@@ -1716,7 +1893,34 @@ document.getElementById('posts').onclick = async e => {
     return;
   }
 
-  if (action === 'upvote') {
+  if (communityEnabled && action==='react') {
+    const p = state.posts.find(p=>String(p.id)===id);
+    const uid = state.user.id, kind = btn.dataset.kind;
+    if (!p || uid===p.author_id || !kinds[p.feed]?.includes(kind)) return;
+    const mine = (p.peer_reactions||[]).filter(v=>v.user_id===uid);
+    const removing = mine.some(v=>v.kind===kind);
+    if (!removing && mine.length>=2) return toast('Remove a reaction before adding another.');
+    btn.disabled = true;
+    const row = {user_id:uid, post_id:id, kind};
+    const table = supabase.from('peer_reactions');
+    const result = await (removing ? table.delete().match(row) :
+      table.insert({...row,slot:mine.some(v=>v.slot===1)?2:1}));
+    if (result.error) toast('Could not update reactions. Please try again.');
+    await loadData();
+    const details = document.getElementById('post-'+id)?.querySelector('details');
+    if (details) details.open = true;
+    return;
+  }
+
+  if (communityEnabled && action==='accept') {
+    const {error} = await supabase.rpc('peersetu_accept_answer',{question_id:id,answer_id:btn.dataset.answer});
+    if (error) return toast('Could not accept the answer. Refresh and try again.');
+    options.filter = '';
+    await loadData();
+    return;
+  }
+
+  if (action === 'upvote' && !communityEnabled) {
     const post = state.posts.find(p => p.id === id);
     const exists = post?.post_upvotes?.some(v => v.user_id === state.user.id);
     if (exists) {
@@ -1914,10 +2118,181 @@ listAlerts.onclick = async e => {
 };
 
 // Boot
+function postLink(id) {
+  return location.origin + location.pathname + '#post-' + id;
+}
+
+function sharePost(id) {
+  if (!state.posts.some(p => String(p.id) === id)) return;
+  const dialog = document.getElementById('share-post');
+  const link = postLink(id);
+  const field = dialog.querySelector('input');
+  field.hidden = true;
+  field.value = link;
+  document.getElementById('share-wa').href = 'https://wa.me/?text=' + encodeURIComponent(link);
+  document.getElementById('share-copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      dialog.close();
+      toast('Post link copied.');
+    } catch {
+      field.hidden = false;
+      field.select();
+    }
+  };
+  document.getElementById('share-chat').onclick = () => {
+    dialog.close();
+    if (requireAuth()) messenger.share(link);
+  };
+  dialog.showModal();
+}
+
+function visitPost() {
+  if (!location.hash.startsWith('#post-')) return;
+  const post = state.posts.find(p => String(p.id) === location.hash.slice(6));
+  if (!post) return toast('This post is unavailable. You may need to sign in.');
+  options.mode = 'Discover';
+  state.tag = 'All';
+  // A direct link must still open when the post is outside the reader's interests.
+  options.filter = '';
+  state.tab = post.feed;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===post.feed));
+  setView('feed',null,post);
+  const article = document.getElementById('post-' + post.id);
+  article?.classList.add('shared');
+  article?.scrollIntoView({block:'center'});
+}
+
+function mountSearch() {
+  const panel = document.getElementById('search-panel');
+  const query = document.getElementById('search-query');
+  const tabs = document.getElementById('search-tabs');
+  const results = document.getElementById('search-results');
+  const groups = communityEnabled ? ['All','People','Posts','Questions','Subjects'] : ['All','People','Posts'];
+  const clean = s => String(s ?? '').normalize('NFKC').trim().toLowerCase();
+  let group, uid, relations, following, version = 0, limit;
+  const button = (action,id,label,disabled=false) =>
+    `<button class="btn-ghost btn-sm" data-find="${action}" data-key="${esc(id)}" ${disabled?'disabled':''}>${esc(label)}</button>`;
+  function person(p) {
+    const relation = relations?.get(p.id);
+    const connected = relation==='accepted';
+    const followed = following?.has(p.id);
+    const connect = connected ? button('message',p.id,'Message') :
+      relation==='incoming' ? button('profile',p.id,'Respond') :
+      button('connect',p.id,relation?'Requested':'Connect',!!relation || !relations);
+    return `<div class="result-row">${avatarHTML(p)}
+      <button class="result-title" data-find="profile" data-key="${esc(p.id)}">
+        ${esc(p.full_name || 'Member')}<small>${esc(p.headline)}${connected?' · Connected':''}</small>
+      </button>${button('follow',p.id,followed?'Following':'Follow',followed||!following)}${connect}</div>`;
+  }
+  function draw() {
+    const term = clean(query.value);
+    const words = term.split(/\s+/);
+    const matches = text => words.every(w=>clean(text).includes(w));
+    const people = Object.values(state.profilesMap).filter(p=>p.id!==uid &&
+      matches([p.full_name,p.headline,p.location,p.credentials].join(' ')))
+      .sort((a,b)=>Number(clean(b.full_name).startsWith(term))-Number(clean(a.full_name).startsWith(term)));
+    const subjects = new Set(state.posts.flatMap(p=>p.subjects||[]));
+    const topics = searchSubjects(term).filter(s=>subjects.has(s));
+    const posts = state.posts.filter(p=>matches([p.title,p.body,p.tag,p.author?.full_name,...(p.subjects||[])].join(' ')) ||
+      p.subjects?.some(s=>topics.includes(s)));
+    const lists = {People:people,Posts:posts.filter(p=>p.feed!=='Q&A'),Questions:posts.filter(p=>p.feed==='Q&A'),Subjects:topics};
+    tabs.innerHTML = groups.map(g=>`<button class="${group===g?'btn':'btn-ghost'} btn-sm" data-group="${g}" aria-pressed="${g===group}">${g}</button>`).join('');
+    const sections = group==='All' ? (term?groups.slice(1):['People']) : [group];
+    results.innerHTML = sections.map(g=>{
+      const rows = lists[g];
+      if (!rows.length) return '';
+      const max = group==='All'?4:limit;
+      const html = rows.slice(0,max).map(x=>{
+        if (g==='People') return person(x);
+        if (g==='Subjects') return button('topic',x,x);
+        return `<div class="result-row"><button class="result-title" data-find="post" data-key="${esc(x.id)}">${esc(x.title)}
+          <small>${esc(x.feed)} · ${esc(x.author?.full_name || 'Member')}</small></button></div>`;
+      }).join('');
+      return `<h3>${g} · ${rows.length}</h3>${html}`+(rows.length>max?button('more',g,'Show more'):'');
+    }).join('') || '<p>No matches found. Try a shorter name or another subject.</p>';
+  }
+  document.getElementById('search-launch').onclick = async () => {
+    const token = ++version;
+    uid = state.user?.id;
+    relations = uid ? null : new Map();
+    following = uid ? null : new Set();
+    group='All'; limit=15; query.value='';
+    draw();
+    panel.showModal();
+    query.focus();
+    if (!uid) return;
+    const [friends, follows] = await Promise.all([
+      supabase.from('connections').select('requester_id,receiver_id,status').or(`requester_id.eq.${uid},receiver_id.eq.${uid}`),
+      supabase.from('follows').select('following_id').eq('follower_id',uid)
+    ]);
+    if (token!==version || !panel.open || uid!==state.user?.id) return;
+    if (!friends.error) {
+      relations = new Map();
+      for (const row of friends.data) {
+        const out = row.requester_id===uid;
+        const id = out ? row.receiver_id : row.requester_id;
+        if (relations.get(id)!=='accepted') relations.set(id,row.status==='accepted'?'accepted':out?'requested':'incoming');
+      }
+    }
+    if (!follows.error) following = new Set(follows.data.map(x=>x.following_id));
+    draw();
+    if (friends.error || follows.error) results.insertAdjacentHTML('afterbegin','<p>Some actions are unavailable. Reopen search to retry.</p>');
+  };
+  query.oninput = () => { limit=15; results.scrollTop=0; draw(); };
+  query.onkeydown = e => { if(e.key==='Enter') e.preventDefault(); };
+  tabs.onclick = e => {
+    if (!e.target.dataset.group) return;
+    group=e.target.dataset.group; limit=15; results.scrollTop=0; draw();
+  };
+  results.onclick = async e => {
+    const btn = e.target.closest('[data-find]');
+    if (!btn) return;
+    const {find,key} = btn.dataset;
+    if (find==='more') { limit=group==='All'?15:limit+15; group=key; return draw(); }
+    if (find==='topic') { query.value=key; group='All'; limit=15; draw(); return; }
+    if (find==='post') {
+      panel.close();
+      if (location.hash==='#post-'+key) visitPost();
+      else location.hash='post-'+key;
+      return;
+    }
+    if (find==='profile') { panel.close(); state.profileTab='posts'; return setView('profile',key); }
+    if (!uid || uid!==state.user?.id) { panel.close(); return requireAuth(); }
+    if (find==='message') { panel.close(); return messenger.open(key,true); }
+    btn.disabled=true;
+    const token=version;
+    const request = find==='follow'
+      ? supabase.from('follows').insert({follower_id:uid,following_id:key}).select('following_id')
+      : supabase.from('connections').insert({requester_id:uid,receiver_id:key,status:'pending'}).select('requester_id');
+    const {data,error} = await request;
+    if (token!==version || uid!==state.user?.id) return;
+    if (error || !data?.length) {
+      btn.disabled=false;
+      results.insertAdjacentHTML('afterbegin','<p role="alert">Could not confirm this action. Check the member’s profile.</p>');
+      return;
+    }
+    if (find==='follow') { following.add(key); options.peers.add(key); }
+    else relations.set(key,'requested');
+    draw();
+    refreshConnections();
+    if (state.view==='profile') hydrateNetworkButtons();
+    else if (communityEnabled && options.mode==='My Peers') render();
+  };
+}
+mountSearch();
+
+if (communityEnabled) {
+  document.querySelector('[data-tab="Q&A"]').hidden = false;
+  const option = document.querySelector('#in-feed option[value="Q&A"]');
+  option.hidden = option.disabled = false;
+}
 const messenger = createMessenger(supabase);
 const { data: { session } } = await supabase.auth.getSession();
 await syncUser(session);
 await loadData();
+visitPost();
+window.addEventListener('hashchange', visitPost);
 
 supabase.auth.onAuthStateChange((_event, newSession) => {
   // Run database reads after Supabase releases its sign-in lock.
@@ -1932,13 +2307,20 @@ function createMessenger(db) {
   const dock = get('dock'), list = get('list'), input = get('input'), form = get('form');
   const toggle = get('toggle'), count = get('count'), back = get('back');
   const tools = get('tools'), search = get('search'), directory = get('directory');
+  const threads = get('threads'), chat = get('chat');
+  let sharing = '', resume = null, threadLimit = 100;
+  function setShare(link = '') {
+    sharing = link;
+    get('sharing').hidden = !link;
+  }
+  get('cancel').onclick = () => setShare();
   const picker = { search, close: () => view(null, true) };
   let browsing = false;
   function showPeople(show) {
     const entering = show && directory.hidden;
     browsing = show;
     directory.hidden = !show;
-    list.hidden = show;
+    threads.hidden = show;
     get('recent').setAttribute('aria-pressed', String(!show));
     get('people').setAttribute('aria-pressed', String(show));
     if (show && !directory.firstElementChild) {
@@ -1978,22 +2360,27 @@ function createMessenger(db) {
     peer = id;
     observer.disconnect();
     dock.hidden = closed;
-    tools.hidden = closed || !!peer;
+    tools.hidden = closed;
+    chat.hidden = !peer;
+    resume = null;
     if (closed) {
+      setShare();
+      threadLimit = 100;
+      threads.replaceChildren();
       directory.replaceChildren();
       picker.filter = null;
       search.value = '';
       browsing = false;
     }
-    if (peer || closed) {
+    if (closed) {
       directory.hidden = true;
-      list.hidden = false;
-    } else showPeople(browsing);
+    } else if (!peer) showPeople(browsing);
     toggle.setAttribute('aria-expanded', String(!closed));
     back.hidden = !peer;
     get('title').textContent = peer ? nameOf(peer) : 'Messages';
     notice();
-    list.textContent = closed ? '' : 'Loading…';
+    list.textContent = peer ? 'Loading…' : '';
+    if (!closed && !threads.firstChild) threads.textContent = 'Loading…';
     input.value = drafts.get(peer) || '';
     form.hidden = true;
     limit = peer ? 40 : 100;
@@ -2031,15 +2418,22 @@ function createMessenger(db) {
     if (!me) return openAuthModal('signin');
     if (!id || id === me) return;
     const current = session;
-    if (fromProfile) {
+    if (fromProfile || sharing) {
+      const selection = sharing;
       try {
         const allowed = await connected(me, id);
-        if (current !== session) return;
+        if (current !== session || selection !== sharing) return;
         if (!allowed) return toast('Connect with this member before messaging.');
       } catch { return toast('Could not check this connection. Please try again.'); }
     }
     showAlerts(false);
     view(id);
+    if (sharing) {
+      const draft = [input.value, sharing].filter(Boolean).join('\n');
+      if (draft.length <= input.maxLength) input.value = draft;
+      else toast('Draft too long. Shorten it and share again.');
+      setShare();
+    }
   }
 
   // Mark only incoming bubbles that are in view in a focused tab.
@@ -2069,14 +2463,19 @@ function createMessenger(db) {
   }
   function bubble(m) {
     const mine = m.sender_id === me;
+    const body = m.body.split('\n').map(line => {
+      const id = line.match(/#post-([a-z0-9-]+)$/i)?.[1];
+      return id && line === postLink(id)
+        ? '<a href="#post-' + id + '" data-shared>View shared post ↗</a>' : esc(line);
+    }).join('\n');
     const time = new Date(m.created_at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
     return `<div class="chat-line${mine ? ' mine' : ''}" ${!mine && !m.read_at ? `data-unread="${esc(m.id)}"` : ''}>
-      <div>${esc(m.body)}</div><small>${time}${mine ? (m.read_at ? ' · Read' : ' · Sent') : ''}</small></div>`;
+      <div>${body}</div><small>${time}${mine ? (m.read_at ? ' · Read' : ' · Sent') : ''}</small></div>`;
   }
-  async function historyFor(filter) {
+  async function historyFor(filter, inbox = false) {
     const data = [];
-    const fields = peer ? '*' : 'sender_id,receiver_id,created_at,read_at';
-    const max = limit + 1, token = version;
+    const fields = inbox ? 'sender_id,receiver_id,created_at,read_at' : '*';
+    const max = (inbox ? threadLimit : limit) + 1, token = version;
     while (data.length < max && token === version) {
       const size = Math.min(100, max - data.length);
       const page = await db.from('messages').select(fields).or(filter)
@@ -2103,28 +2502,32 @@ function createMessenger(db) {
       const filter = peer
         ? `and(sender_id.eq.${me},receiver_id.eq.${peer}),and(sender_id.eq.${peer},receiver_id.eq.${me})`
         : `sender_id.eq.${me},receiver_id.eq.${me}`;
-      const [history, allowed] = await Promise.all([
-        historyFor(filter),
+      const [inbox, history, allowed] = await Promise.all([
+        historyFor('sender_id.eq.' + me + ',receiver_id.eq.' + me, true),
+        peer ? historyFor(filter) : {data:[]},
         peer ? connected(me, peer) : false
       ]);
       if (version !== token) return;
 
       const more = history.data.length > limit;
       const rows = history.data.slice(0, limit);
-      const unknown = [...new Set([peer, ...rows.map(m => m.sender_id === me ? m.receiver_id : m.sender_id)]
+      const unknown = [...new Set([peer, ...inbox.data.map(m => m.sender_id === me ? m.receiver_id : m.sender_id)]
         .filter(id => id && !state.profilesMap[id]))];
       if (unknown.length) {
         const { data } = await db.from('profiles').select('id,full_name,avatar_url').in('id',unknown.slice(0,40));
         if (version !== token) return;
         for (const p of data || []) state.profilesMap[p.id] ??= p;
       }
+      threads.innerHTML = renderThreads(inbox.data.slice(0,threadLimit)) +
+        (inbox.data.length > threadLimit ? '<button class="read-alert" data-more>More conversations</button>' : '');
+      if (!peer) return;
       const prevHeight = list.scrollHeight, prevTop = list.scrollTop;
       const nearEnd = prevHeight - prevTop - list.clientHeight < 60;
       const moreBtn = more ? '<button class="read-alert" data-more>Show older messages</button>' : '';
       observer.disconnect();
       get('title').textContent = peer ? nameOf(peer) : 'Messages';
-      list.innerHTML = peer ? moreBtn + (rows.reverse().map(bubble).join('') ||
-        '<p class="chat-empty">No messages yet. Say hello!</p>') : renderThreads(rows) + moreBtn;
+      list.innerHTML = moreBtn + (rows.reverse().map(bubble).join('') ||
+        '<p class="chat-empty">No messages yet. Say hello!</p>');
       list.scrollTop = peer && older ? prevTop + list.scrollHeight - prevHeight :
         peer && (bottom || nearEnd) ? list.scrollHeight : prevTop;
       form.hidden = !allowed;
@@ -2135,9 +2538,16 @@ function createMessenger(db) {
       if (version !== token) return;
       if (dock.hidden) return;
       form.hidden = true;
+      threads.textContent = 'Could not load conversations. Close and reopen to retry.';
       notice('Could not load messages. Close and reopen to retry.');
     }
   }
+  input.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  };
   form.onsubmit = async e => {
     e.preventDefault();
     const body = input.value.trim(), id = peer, self = me, current = session;
@@ -2165,18 +2575,39 @@ function createMessenger(db) {
       }
     }
   };
-  toggle.onclick = () => { showAlerts(false); view(null, !dock.hidden); };
-  get('close').onclick = () => view(null, true);
+  toggle.onclick = () => { showAlerts(false); view(resume); };
+  get('close').onclick = () => {
+    const previous = peer;
+    view(null, true);
+    resume = previous;
+  };
+  get('end').onclick = () => view(null);
   back.onclick = () => view(null);
-  list.onclick = e => {
+  threads.onclick = e => {
     const btn = e.target.closest('button');
     if (btn?.dataset.peer) open(btn.dataset.peer);
+    if (btn?.hasAttribute('data-more')) { threadLimit += 100; refresh(); }
+  };
+  list.onclick = e => {
+    const link = e.target.closest('[data-shared]');
+    if (link) {
+      get('close').click();
+      if (link.hash === location.hash) { e.preventDefault(); visitPost(); }
+      return;
+    }
+    const btn = e.target.closest('button');
     if (btn?.hasAttribute('data-more')) { limit += 100; refresh(false,true); }
   };
   window.addEventListener('focus', schedule);
   document.addEventListener('visibilitychange', schedule);
   setInterval(schedule, 30000);
-  return { sync, open, refresh };
+  function share(link) {
+    showAlerts(false);
+    view(null);
+    setShare(link);
+    get('people').click();
+  }
+  return { sync, open, refresh, share };
 }
 
 async function hydrateNetworkButtons() {

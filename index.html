@@ -4,38 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PeerSetu — Signal Over Noise</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 36'%3E%3Ccircle cx='11' cy='7.5' r='3.5' fill='%230284c7'/%3E%3Ccircle cx='33' cy='7.5' r='3.5' fill='%23f59e0b'/%3E%3Cpath d='M6 31V20c0-3.5 2.2-6 5.5-6 3 0 5.2 2.2 10.5 5.5M38 31V20c0-3.5-2.2-6-5.5-6-3 0-5.2 2.2-10.5 5.5' stroke='%230284c7' stroke-width='3.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M13 18.5c2.6-4.2 5.6-6.2 9-6.2s6.4 2 9 6.2' stroke='%230ea5e9' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2080%2054%22%20width%3D%2242%22%20height%3D%2232%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20aria-hidden%3D%22true%22%3E%3Cg%20fill%3D%22%23075549%22%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2210%22%20r%3D%227%22%2F%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%2210%22%20r%3D%227%22%2F%3E%3Cpath%20d%3D%22M0%2052V24L6%2019Q19%2023%2037%2014C29%2027%207%2024%204%2052Z%20M80%2052V24L74%2019Q61%2023%2043%2014C51%2027%2073%2024%2076%2052Z%22%2F%3E%3C%2Fg%3E%3Cpath%20fill%3D%22%23ffb342%22%20d%3D%22M40%203Q41%2010%2047%2011Q41%2012%2040%2019Q39%2012%2033%2011Q39%2010%2040%203%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="style.css?v=search1" />
 </head>
 <body>
 <header>
   <div class="nav">
     <div class="brand" id="brand-home">
-      <svg width="40" height="32" viewBox="0 0 48 38" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="12" cy="7.5" r="3.6" fill="#0284c7"/>
-        <circle cx="36" cy="7.5" r="3.6" fill="#f59e0b"/>
-        <path d="M14.5 19.5C17.2 14.5 20.4 12.2 24 12.2C27.6 12.2 30.8 14.5 33.5 19.5" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round"/>
-        <circle cx="24" cy="12.2" r="1.8" fill="#0284c7"/>
-        <path d="M7.5 33V21.5C7.5 17.5 9.8 15 13 15C15.8 15 18 17.2 23.2 20.4" stroke="#0284c7" stroke-width="3.1" stroke-linecap="round"/>
-        <path d="M12.5 22.5V33" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>
-        <path d="M40.5 33V21.5C40.5 17.5 38.2 15 35 15C32.2 15 29.8 17.4 24.4 20.6C23.1 21.4 21.8 21.2 21.2 20.2" stroke="#f59e0b" stroke-width="3.1" stroke-linecap="round"/>
-        <path d="M35.5 22.5V33" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" opacity="0.6"/>
-      </svg>
+      <svg viewBox="0 0 80 54" width="42" height="32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g fill="currentColor"><circle cx="10" cy="10" r="7"/><circle cx="70" cy="10" r="7"/><path d="M0 52V24L6 19Q19 23 37 14C29 27 7 24 4 52Z M80 52V24L74 19Q61 23 43 14C51 27 73 24 76 52Z"/></g><path fill="#ffb342" d="M40 3Q41 10 47 11Q41 12 40 19Q39 12 33 11Q39 10 40 3"/></svg>
       <div>Peer<span>Setu</span></div>
     </div>
 
+    <button id="search-launch" aria-haspopup="dialog" aria-label="Search PeerSetu">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <span>Search people, posts…</span>
+    </button>
     <div class="tabs" id="feed-tabs">
       <button class="tab active" data-tab="Technical">Technical <span class="badge" id="cnt-Technical">0</span></button>
+      <button class="tab" data-tab="Q&A" hidden>Q&amp;A <span class="badge" id="cnt-Q&amp;A">0</span></button>
       <button class="tab" data-tab="General">General <span class="badge" id="cnt-General">0</span></button>
     </div>
 
     <div class="nav-right">
-      <button id="msg-toggle" hidden aria-label="Messages" aria-expanded="false" aria-controls="msg-dock">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/>
-        </svg>
-        <span id="msg-count" hidden></span>
-      </button>
+
       <div id="inbox" hidden>
         <button id="bell" aria-label="Notifications" aria-controls="alerts" aria-expanded="false">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -56,10 +47,16 @@
     </div>
   </div>
 </header>
+<dialog id="search-panel" aria-label="Search PeerSetu">
+  <form method="dialog"><input id="search-query" type="search" aria-label="Search people, posts and subjects" placeholder="Search by name, headline or topic" autofocus autocomplete="off"><button class="btn-ghost">Close</button></form>
+  <div id="search-tabs"></div>
+  <div id="search-results" aria-live="polite"></div>
+</dialog>
 
 <!-- Feed View -->
 <main class="wrap" id="feed-view">
   <aside>
+    <div id="interests" class="card" hidden></div>
     <div class="card">
       <div class="label-sm">Domain Tags</div>
       <div id="tags"></div>
@@ -73,6 +70,7 @@
   </aside>
 
   <section>
+    <div id="feed-options" hidden></div>
     <div class="feed-hdr">
       <h2 id="feed-title">Technical Feed</h2>
       <div id="feed-sub" class="muted-sm"></div>
@@ -105,6 +103,7 @@
     <div class="fg" id="post-feed-group"><label>Feed</label>
       <select id="in-feed">
         <option value="Technical">Technical (Counts toward 2/week quota)</option>
+        <option value="Q&amp;A" hidden disabled>Q&amp;A (Unlimited questions)</option>
         <option value="General">General (Milestones & Discussions)</option>
       </select>
     </div>
@@ -116,7 +115,8 @@
         <option>Operations</option>
       </select>
     </div>
-    <div class="fg"><label>Headline</label><input id="in-title" placeholder="Share a concrete takeaway or role..." /></div>
+    <div id="post-subjects" class="fg" hidden></div>
+    <div class="fg"><label for="in-title">Headline</label><input id="in-title" placeholder="Share a concrete takeaway or role..." /></div>
     <div class="fg"><label>Details</label><textarea id="in-body" rows="4" placeholder="Numbers, trade-offs, compensation band, or specifics..."></textarea></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="btn-close-post">Cancel</button>
@@ -236,12 +236,24 @@
 </div>
 
 <div class="toast" id="toast"></div>
+<dialog id="share-post" aria-label="Share post">
+  <form method="dialog"><button class="btn-ghost">Close</button></form>
+  <h3>Share post</h3>
+  <button class="btn" id="share-chat">Messenger</button>
+  <button class="btn-ghost" id="share-copy">Copy link</button>
+  <a class="btn-ghost" id="share-wa" rel="noopener noreferrer" target="_blank">WhatsApp ↗</a>
+  <input aria-label="Post link" readonly hidden>
+</dialog>
+<button id="msg-toggle" hidden aria-label="Messages" aria-expanded="false" aria-controls="msg-dock">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/>
+        </svg>
+        Messenger <span id="msg-count" hidden></span>
+      </button>
 <section id="msg-dock" hidden aria-label="Private messages">
-  <div class="chat-head">
-    <button id="msg-back" aria-label="Back to conversations" hidden>←</button>
-    <strong id="msg-title">Messages</strong>
-    <button id="msg-close" aria-label="Close messages">×</button>
-  </div>
+  <div class="inbox-pane">
+    <div class="chat-head"><strong>Messenger</strong><button id="msg-close" aria-label="Minimise Messenger">−</button></div>
+    <div id="msg-sharing" hidden>Choose a connection to share with <button id="msg-cancel" class="read-alert">Cancel</button></div>
   <div id="msg-tools" hidden>
     <input id="msg-search" type="search" placeholder="Search connections by name or headline" aria-label="Search my connections">
     <div class="chat-switch">
@@ -250,13 +262,22 @@
     </div>
   </div>
   <div id="msg-directory" hidden></div>
+  <div id="msg-threads"></div>
+  </div>
+  <div id="msg-chat" hidden>
+  <div class="chat-head">
+    <button id="msg-back" aria-label="Back to conversations" hidden>←</button>
+    <strong id="msg-title">Messages</strong>
+    <button id="msg-end" aria-label="Close conversation">×</button>
+  </div>
   <div id="msg-list"></div>
   <div id="msg-status" role="status" hidden></div>
   <form id="msg-form" hidden>
-    <input id="msg-input" aria-label="Message" placeholder="Write a message…" maxlength="2000" autocomplete="off" required>
+    <textarea id="msg-input" rows="1" aria-label="Message" placeholder="Write a message…" maxlength="2000" autocomplete="off" required></textarea>
     <button class="btn" type="submit">Send</button>
   </form>
+  </div>
 </section>
-<script type="module" src="app.js?v=community1"></script>
+<script type="module" src="app.js?v=search1"></script>
 </body>
 </html>
