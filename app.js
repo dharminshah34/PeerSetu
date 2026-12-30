@@ -7,6 +7,8 @@ const communityEnabled = true;
 const SUPABASE_URL = 'https://kprmurvdzmxajomiempw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_D5eQUn40clq0kPyU0OEi9Q_ysos_A71';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+// Public profile reads must remain compatible with private verification fields.
+const profileFields = 'id,full_name,headline,avatar_initials,avatar_url,location,about,credentials,verified_domain,created_at';
 
 const DESC = {
   ...(communityEnabled ? {'Q&A':'Ask a professional question. Questions do not use your weekly allowance.'} : {}),
@@ -380,7 +382,7 @@ async function syncUser(session) {
   messenger.sync(state.user?.id);
   state.profile = null;
   if (state.user) {
-    const { data } = await supabase.from('profiles').select('*').eq('id', state.user.id).single();
+    const { data } = await supabase.from('profiles').select(profileFields).eq('id', state.user.id).single();
     state.profile = data;
   }
   updateAuthUI();
@@ -424,7 +426,7 @@ async function loadData() {
       `)
       .in('feed', Object.keys(DESC))
       .order('created_at', { ascending: false }),
-    supabase.from('profiles').select('*'),
+    supabase.from('profiles').select(profileFields),
     supabase.from('profile_experiences').select('*').order('created_at', { ascending: false }),
     state.user ? supabase.from('profile_educations').select('id,profile_id,institution,degree,period')
       .order('created_at', { ascending: false }) : { data: [] },
@@ -846,7 +848,7 @@ function mountConnections(root, ownerId, chat = null, member = ownerId) {
       if (!visiting) ids.delete(ownerId);
       const missing = [...ids].filter(id => !state.profilesMap[id]);
       for (let i = 0; i < missing.length; i += 40) {
-        const { data, error } = await supabase.from('profiles').select('*').in('id', missing.slice(i,i+40));
+        const { data, error } = await supabase.from('profiles').select(profileFields).in('id', missing.slice(i,i+40));
         if (!active() || request !== version) return;
         if (error) throw error;
         for (const p of data) state.profilesMap[p.id] = p;
@@ -1116,7 +1118,7 @@ ${isSelf ? `
   });
 
   bindClick('btn-open-verify', () => {
-    document.getElementById('ver-email').value = prof.verified_work_email || '';
+    document.getElementById('ver-email').value = '';
     document.getElementById('ver-code').value = '';
     document.getElementById('ver-code-hint').style.display = 'none';
     document.getElementById('verify-modal').classList.add('open');
