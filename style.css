@@ -271,3 +271,75 @@ body { padding-bottom:60px; }
 .result-title small {display:block;color:var(--muted);font-weight:400}
 @media(max-width:1120px){#search-launch span{display:none}.nav{gap:6px}}
 @media(max-width:740px){#search-launch span{display:inline}#search-launch{order:2;width:100%}#search-panel{margin:2dvh auto;max-height:96dvh}}
+
+/* Keep signed-in navigation together and reserve the second row for mobile tabs. */
+.nav {max-width:1190px;flex-wrap:nowrap;gap:16px;min-height:72px}
+.nav-right,.brand,.tabs,.tab {flex-wrap:nowrap;flex-shrink:0;white-space:nowrap}
+#search-launch {flex:1;min-width:42px;max-width:274px;overflow:hidden;white-space:nowrap;background:#fffefa19;color:#fffefa;border:1px solid #ffffff38}
+#search-launch svg {flex:none}
+#search-launch span {overflow:hidden;text-overflow:ellipsis}
+.tabs .badge {display:none}
+.tab {padding:10px 12px}
+#user-pill {width:36px;height:36px;padding:0;border-radius:50%;border:0;background:#f9dfb5;color:#083f38}
+.wrap {grid-template-columns:minmax(0,1fr) 292px;gap:28px;max-width:1110px;padding-top:32px}
+#feed-title {font-size:clamp(26px,3vw,33px);letter-spacing:-.8px}
+.feed-hdr {margin-bottom:20px}
+#feed-options button:not([aria-pressed=true]) {background:transparent;border-color:transparent}
+#feed-options select {font-size:13px;border-color:var(--border);margin-left:auto}
+#feed-options select+select {margin-left:0}
+#reader:not([hidden]) {display:flex;gap:12px;overflow-wrap:anywhere}
+#reader small {display:block;color:var(--muted);margin:4px 0}
+#reader button {padding:4px 0}
+#allowance .label-sm {margin-bottom:4px}
+.network-card {background:#083f38;color:#fffefa;border:0;padding:22px}
+.network-card h3 {font: bold 21px Georgia,serif}
+.network-card p {font-size:14px;color:#d9e9df;margin:8px 0 14px}
+.network-card button {color:#ffca71;background:none;border:0;cursor:pointer;font-weight:650;font-size:14px}
+.guidelines {padding:4px 12px;color:var(--muted);font-size:14px}
+.guidelines summary {cursor:pointer;margin-bottom:12px}
+.feed-welcome {text-align:center;padding:38px 22px 44px}
+.feed-welcome svg {width:min(290px,90%);margin-bottom:16px}
+.feed-welcome h3 {font: bold clamp(22px,2.3vw,28px)/1.25 Georgia,serif;letter-spacing:-.4px}
+.feed-welcome p {max-width:408px;margin:10px auto 22px;line-height:1.6;color:var(--muted);font-size:15px}
+.feed-welcome .btn {padding:12px 22px}
+.elsewhere {display:block;text-decoration:none;color:var(--text);padding:20px 24px;overflow-wrap:anywhere}
+.elsewhere:hover {border-color:var(--blue)}
+.elsewhere strong {font: bold 21px Georgia,serif}
+.elsewhere .muted-sm {margin-top:5px}
+@media(min-width:1000px){#search-launch span{display:inline}}
+@media(max-width:999px){
+ .nav {gap:7px;padding-inline:12px}
+ #search-launch {flex:none;padding:10px}
+ .tab {padding:8px}
+ .wrap {grid-template-columns:minmax(0,1fr) 245px;gap:16px}
+}
+@media(max-width:850px){
+ .nav {flex-wrap:wrap;justify-content:start}
+ .nav-right {margin-left:auto;gap:4px}
+ .tabs {order:3;width:100%;justify-content:space-evenly;padding:0}
+ #search-launch {order:0;width:40px;min-width:40px}
+ #search-launch span {display:none}
+ .wrap {grid-template-columns:minmax(0,1fr);padding-top:20px}
+ .feed-welcome {padding:24px 16px 30px}
+ .feed-welcome svg {width:205px}
+ #feed-options select {margin-left:0}
+}
+@media(max-width:560px){
+ .nav {gap:4px;padding:8px}
+ .brand {font-size:19px;gap:4px}
+ .brand svg {width:28px}
+ #btn-auth {font-size:12px;padding:5px}
+ #btn-new-post {font-size:12px;padding:9px 7px}
+ #bell,#user-pill,#search-launch {width:30px;height:32px;min-width:30px;padding:5px}
+ #user-pill {font-size:12px}
+ .nav-right {gap:2px}
+}
+@media(max-width:414px){
+ .brand div {display:none}
+ .brand svg {width:34px}
+ .nav-right {flex:1;justify-content:flex-end}
+}
+@media(max-width:354px){
+ .nav-right {flex-wrap:wrap}
+ #btn-new-post {max-width:64px;white-space:normal}
+}

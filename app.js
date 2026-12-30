@@ -391,7 +391,8 @@ function updateAuthUI() {
   const btn = document.getElementById('btn-auth');
   if (state.user) {
     const name = state.profile?.full_name || state.user.email;
-    pill.textContent = `👤 ${name}`;
+    pill.textContent = initialsFrom(name).slice(0,2);
+    pill.setAttribute("aria-label", "View profile for " + name);
     pill.style.display = 'inline-block';
     btn.textContent = 'Sign Out';
   } else {
@@ -478,22 +479,29 @@ function render(linkedPost = null) {
     document.getElementById(`cnt-${t}`).textContent = state.posts.filter(p => p.feed === t).length;
   });
 
+  const reader = document.getElementById('reader');
+  reader.hidden = !state.user;
+  if (state.user) {
+    reader.innerHTML = avatarHTML(state.profile || {}, 'avatar') +
+      '<div><strong>'+esc(state.profile?.full_name || 'Member')+'</strong><small>'+esc(state.profile?.headline || '')+'</small><button class="read-alert">View profile →</button></div>';
+    reader.querySelector('button').onclick = () => document.getElementById('user-pill').click();
+  }
+  document.getElementById('allowance').hidden = !state.user || state.tab!=='Technical';
   const questions = state.tab === 'Q&A';
   document.getElementById('feed-title').textContent = questions ? 'Community Q&A' : `${state.tab} Feed`;
   document.getElementById('btn-new-post').textContent = questions ? '+ Ask question' : '+ New Post';
-  document.getElementById('feed-sub').textContent = DESC[state.tab];
+  document.getElementById('feed-sub').textContent = '';
 
   document.getElementById('q-used').textContent = state.techUsedThisWeek;
   const bar = document.getElementById('q-bar');
   bar.style.width = `${Math.min(100, (state.techUsedThisWeek / 2) * 100)}%`;
   bar.classList.toggle('full', state.techUsedThisWeek >= 2);
-  document.getElementById('q-note').textContent = state.user
-    ? 'You can publish 2 Technical posts per week. General posts are unlimited.'
-    : 'Sign in to track your weekly Technical post allowance. General posts are unlimited.';
+  document.getElementById('q-note').textContent = 'Questions and replies are unlimited.';
 
   let feedPosts = state.posts.filter(p => p.feed === state.tab);
+  document.getElementById('feed-options').hidden = !feedPosts.length;
   if (communityEnabled) {
-    feedOptions();
+    if (feedPosts.length) feedOptions();
     const available = new Set(feedPosts.flatMap(p=>p.subjects || []));
     subjectPicker('interests',options.interests,'My interests',()=>{
       state.tag = 'All';
@@ -515,23 +523,39 @@ function render(linkedPost = null) {
     </button>`;
   }).join('');
 
+  document.getElementById('domains').hidden = new Set(feedPosts.map(p=>p.tag)).size < 2;
   const list = feedPosts.filter(p => state.tag === 'All' || p.tag === state.tag);
   const container = document.getElementById('posts');
 
   if (!list.length) {
     if (communityEnabled) {
       if (!state.posts.some(p=>p.feed===state.tab)) {
-        const prompt = questions ? 'What professional problem are you working on?' :
-          'Be the first to share a ' + state.tab + ' post.';
-        container.innerHTML = `<div class="card"><p>${esc(prompt)}</p>
-          <button class="read-alert">${questions?'Ask the first question':'Create a post'}</button>
-          ${state.posts.some(p=>p.feed==='General')?'<button class="btn-ghost btn-sm">Browse General</button>':''}</div>`;
-        container.querySelector('.read-alert').onclick = () => document.getElementById('btn-new-post').click();
-        const browse = container.querySelector('.btn-ghost');
-        if (browse) browse.onclick = () => {
-          options.mode='Discover';
-          document.querySelector('[data-tab="General"]').click();
+        const technical = state.tab==='Technical';
+        const title = questions ? 'Ask the first question' : technical ? 'Share a lesson from your work' : 'Start a conversation';
+        const hint = questions ? 'Describe what you’re working on and where you got stuck.' : technical ?
+          'Walk your peers through a problem you solved, a tool you use or a shortcut you discovered.' :
+          'Share a career update or a moment that changed how you work.';
+        const other = state.posts.find(p=>p.feed!==state.tab);
+        container.innerHTML = `<div class="card feed-welcome">
+          <svg viewBox="0 0 320 138" aria-hidden="true">
+            <circle cx="206" cy="52" r="42" fill="#ffbd52"/>
+            <path fill="#cee3d7" d="M4 102Q60 12 131 75T248 69Q292 39 316 102Z"/>
+            <path fill="#80b5a2" d="M0 102L48 76Q88 54 142 92L222 79Q265 48 320 102Z"/>
+            <path fill="#083f38" fill-rule="evenodd" d="M22 103V91Q160 24 298 91V103H22M52 103a32 25 0 0 1 64 0ZM125 103a35 36 0 0 1 70 0ZM204 103a32 25 0 0 1 64 0Z"/>
+            <path stroke="#075549" stroke-width="3" fill="none" d="M22 84Q160 17 298 84M91 24q7 0 10 6q4-6 10-6M118 13q5 0 8 4q3-4 8-4"/>
+            <path stroke="#80b5a2" stroke-width="3" stroke-linecap="round" d="M12 104H308M56 112H116M132 112H245M101 121H179M198 121H223M150 129H187"/>
+          </svg>
+          <h3>${title}</h3><p>${hint}</p>
+          <button class="btn">${questions?'Ask a question':'Write a post'}</button></div>
+          ${other ? `<a class="card elsewhere" href="#post-${esc(other.id)}"><div class="label-sm">Latest in ${esc(other.feed)}</div><strong>${esc(other.title)} →</strong><div class="muted-sm">${esc(other.author?.full_name || 'Member')} · ${timeAgo(other.created_at)}</div></a>` : ''}`;
+        const elsewhere = container.querySelector('.elsewhere');
+        if (elsewhere) elsewhere.onclick = event => {
+          if (elsewhere.hash === location.hash) {
+            event.preventDefault();
+            visitPost();
+          }
         };
+        container.querySelector('.btn').onclick = () => document.getElementById('btn-new-post').click();
         return;
       }
       container.innerHTML = '<div class="card">No matching posts yet. <button class="read-alert">Browse Discover</button></div>';
@@ -2281,6 +2305,11 @@ function mountSearch() {
   };
 }
 mountSearch();
+document.getElementById('find-peers').onclick = () => {
+  document.getElementById('search-launch').click();
+  document.querySelector('#search-tabs [data-group="People"]').click();
+  document.getElementById('search-query').focus();
+};
 
 if (communityEnabled) {
   document.querySelector('[data-tab="Q&A"]').hidden = false;
