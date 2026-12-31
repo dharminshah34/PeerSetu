@@ -61,7 +61,36 @@ const hooks = registerHooks({
 const { state, options, profileFields } = await import('../src/core.mjs');
 const { initNavigation } = await import('../src/navigation.mjs');
 const {suggestPeople} = await import('../src/people.mjs');
+const {suggestions} = await import('../src/onboarding.mjs');
+const {importDocument} = await import('../src/import-document.mjs');
 hooks.deregister();
+
+test('onboarding uses the current role and leaves uncertain industry blank',()=>{
+  assert.deepEqual(suggestions({experiences:[{role_title:'Clerk',period:'2019'},
+    {role_title:'Analyst',organization:'Sample Bank',period:'2021 - Present'}]}),
+    {headline:'Analyst',industry:'finance'});
+  assert.equal(suggestions({profile:{headline:'Accountant'}}).industry,'');
+});
+
+test('image and text conversion produce PDF page references and valid offsets',async t=>{
+  const oldDoc=globalThis.document, oldBitmap=globalThis.createImageBitmap;
+  t.after(()=>{ globalThis.document=oldDoc;globalThis.createImageBitmap=oldBitmap; });
+  globalThis.createImageBitmap=async()=>({width:1000,height:3000,close(){}});
+  globalThis.document={createElement:()=>({
+    getContext(){return {canvas:this,fillRect(){},drawImage(){},fillText(){},measureText(s){return {width:s.length*10}}};},
+    toBlob(done){done(new Blob(['fixture']))}
+  })};
+  for (const [file,text,pages] of [[{type:'image/png'},'',2],[null,'Example role',1]]) {
+    const pdf=await (await importDocument(file,text)).text();
+    assert.ok(pdf.includes('/Count '+pages+' '));
+    const offset=Number(pdf.split('startxref\n')[1].split('\n')[0]);
+    assert.equal(pdf.slice(offset,offset+4),'xref');
+    const refs=[...pdf.matchAll(/(\d{10}) 00000 n/g)];
+    assert.equal(refs.length,pages*3+2);
+    refs.forEach((ref,i)=>assert.ok(pdf.slice(Number(ref[1])).startsWith((i+1)+' 0 obj')));
+  }
+  await assert.rejects(importDocument({type:'application/pdf',size:6*1024*1024}),/5 MB/);
+});
 
 test('suggestions exclude peers, requests, self and dismissals and cap visible reasons',()=>{
   const ids=['a','b','c','d','e'];

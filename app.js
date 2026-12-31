@@ -2,7 +2,7 @@ import { communityEnabled, supabase } from './src/core.mjs';
 import { createEducation } from './src/education.mjs';
 import { createFeed } from './src/feed.mjs';
 import { initProfile } from './src/profile.mjs';
-import { initAuth } from './src/auth.mjs';
+import { initAuth } from './src/auth.mjs?v=signup2';
 import { createDataLoader } from './src/data.mjs';
 import { initNavigation } from './src/navigation.mjs';
 import { createNetwork } from './src/network.mjs';
@@ -47,8 +47,7 @@ const { requireAuth, updateAuthUI, openAuthModal, syncUser } = initAuth({
   getMessenger: () => messenger,
   loadData,
   setView,
-  loadLocalEducations,
-  saveLocalEducations
+  pickSubjects: (...args)=>subjectPicker(...args)
 });
 const { openShare, sharePost } = createSharing({
   requireAuth,

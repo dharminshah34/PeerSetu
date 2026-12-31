@@ -146,6 +146,14 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--b
 .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 490px; padding: 22px; box-shadow: 0 20px 35px rgba(15,23,42,0.16); max-height: 90vh; overflow-y: auto; }
 .modal h3 { margin-bottom: 12px; }
 .fg { margin-bottom: 12px; }
+#onboarding .setup-options {display:grid;gap:10px;margin:18px 0}
+#onboarding .setup-options button {padding:14px;text-align:left;font-size:1rem}
+#onboarding .modal-actions {flex-wrap:wrap;align-items:center}
+#onboarding label.fg {display:grid;gap:5px;font-size:.88rem;color:var(--sub);font-weight:600}
+#onboarding :is(form,.cv-item,#setup-topics,#topic-ideas,[role=status]:not(:empty)) {margin-top:14px}
+#onboarding [role=status] {font-size:.9rem;color:var(--sub)}
+#onboarding #topic-ideas button {margin:3px}
+#onboarding textarea {resize:vertical}
 .fg label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--sub); margin-bottom: 4px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .auth-switch { display: flex; gap: 4px; background: var(--subtle); padding: 4px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 14px; }
