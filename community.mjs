@@ -1,5 +1,5 @@
 // A subject can belong to several domains. Its name is shared across them.
-const domains = {
+export const domains = {
   'Finance & Accounting': 'Financial reporting|Management accounting|Cost accounting|Bookkeeping|IFRS|Ind AS|IFRS 16|Audit|Internal controls|Reconciliation|Month-end close|Excel|FP&A|Financial modelling|Budgeting|Consolidation|Revenue recognition|Cash flow|Treasury|Accounts payable|Accounts receivable|Python',
   'Banking & Investments': 'Retail banking|Investment banking|Commercial banking|Payments|Credit risk|Insurance|Wealth management|Capital markets|Equity research|Fixed income|Derivatives|Portfolio management|Venture capital|Private equity|Lending|Financial inclusion|Fintech|Risk management|Valuation|Personal finance',
   'Taxation & Compliance': 'GST|Income tax|Corporate tax|Transfer pricing|International taxation|Tax planning|Customs|VAT|Indirect tax|Withholding tax|TDS|Tax audit|E-invoicing|Tax litigation|Regulatory reporting|KYC|Anti-money laundering|Compliance management|Tax treaties',
@@ -21,10 +21,23 @@ const domains = {
 };
 export const subjects = [...new Set(Object.values(domains).flatMap(s => s.split('|')))].sort();
 const aliases = {AI:'Artificial intelligence',ML:'Machine learning','MS Excel':'Excel','Microsoft Excel':'Excel','Goods and Services Tax':'GST','Large language models':'LLMs','Retrieval augmented generation':'RAG',JS:'JavaScript'};
+const builtIn = subjects.slice();
+const approvedAliases = new Map();
+export function syncSubjects(rows) {
+  subjects.splice(0,subjects.length,...builtIn);
+  approvedAliases.clear();
+  for (const {name,canonical} of rows) {
+    if (canonical) approvedAliases.set(name,canonical);
+    else if (!subjects.includes(name)) subjects.push(name);
+  }
+  subjects.sort();
+}
 export function searchSubjects(term) {
   const norm = s => s.toLowerCase().replace(/[.\s-]/g,'');
   const q = norm(term);
+  // Merged suggestions resolve to the approved spelling.
   const hits = new Set(Object.entries(aliases).filter(([a]) => norm(a)===q).map(([,v])=>v));
+  for (const [name,target] of approvedAliases) if (norm(name)===q) hits.add(target);
   for (const s of subjects) if (norm(s).includes(q)) hits.add(s);
   for (const [domain, names] of Object.entries(domains))
     if (norm(domain).includes(q)) names.split('|').forEach(s=>hits.add(s));
@@ -32,29 +45,56 @@ export function searchSubjects(term) {
 }
 
 export const kinds = {
-  Technical: ['Interesting','Expert Insight','Practical','Educational','Thought-provoking','Problem Solver'],
-  General: ['Interesting','Appreciative','Relatable','Inspiring','Thought-provoking','Supportive']
+  Technical: ['Practical','Educational','Insightful','Interesting'],
+  General: ['Interesting','Relatable','Thought-provoking','Supportive']
 };
-export const statusOf = p => p.accepted_reply_id ? 'Solved' : p.post_replies?.length ? 'Active' : 'Unanswered';
-export function rank(posts, {mode, peers, interests, worldwide, now=Date.now()}) {
-  if (mode==='My Peers') return posts.filter(p=>peers.has(p.author_id));
-  const ranked = posts.map(p=>{
-    const age = Math.max(0, (now-Date.parse(p.created_at))/3600000);
-    const fresh = 1/(1+age/48);
-    const match = interests.some(s=>p.subjects?.includes(s));
-    const votes = p.peer_reactions || [];
-    const replies = p.post_replies || [];
-    const people = new Set([...votes.map(v=>v.user_id), ...replies.map(r=>r.author_id)]);
-    people.delete(p.author_id);
-    const points = votes.reduce((sum,v)=>sum+(p.feed==='Technical' ?
-      [2,5,4,4,3,5][kinds.Technical.indexOf(v.kind)] || 0 : 3),0);
-    const engagement = Math.min(people.size, (points/5+replies.length));
-    const activity = engagement/(engagement+5);
-    const score = mode==='Trending'
-      ? (worldwide ? 0 : 0.35*Number(match)) + activity*fresh
-      : 0.45*Number(match)+0.20*Number(peers.has(p.author_id))+0.15*activity+0.15*fresh+0.05*Number(!match);
-    return {p,score,engagement};
-  });
-  return ranked.filter(x=>mode!=='Trending'||x.engagement>0)
-    .sort((a,b)=>b.score-a.score||Date.parse(b.p.created_at)-Date.parse(a.p.created_at)).map(x=>x.p);
+// Keep the existing database vocabulary compatible with previously saved votes.
+
+export function reactionKind(feed, kind) {
+  if (feed === 'Technical' && kind === 'Expert Insight') return 'Insightful';
+  if (feed === 'General' && kind === 'Appreciative') return 'Supportive';
+  return kind;
+}
+export function activeVotes(post) {
+  const byMember = new Map();
+  for (const vote of post.peer_reactions || []) {
+    const kind = reactionKind(post.feed, vote.kind);
+    const key = vote.user_id;
+    if (!vote.user_id || vote.user_id === post.author_id || !kinds[post.feed]?.includes(kind)) continue;
+    if (!byMember.has(key)) byMember.set(key,{...vote,kind});
+    else if (byMember.get(key)?.kind!==kind) byMember.set(key,null);
+  }
+  return [...byMember.values()].filter(Boolean);
+}
+export function recognition(posts) {
+  const counts = {Practical:0, Educational:0, Insightful:0};
+  for (const post of posts) {
+    if (post.feed !== 'Technical') continue;
+    for (const {kind} of activeVotes(post)) if (Object.hasOwn(counts,kind)) counts[kind]++;
+  }
+  return Object.entries(counts).filter(([,count])=>count);
+}
+export const questionStates = ['Unanswered','Awaiting Solution','Solved'];
+export const statusOf = p => questionStates[p.accepted_reply_id ? 2 : p.post_replies?.length ? 1 : 0];
+
+export function topPosts(posts, now=Date.now()) {
+  const eligible = [];
+  for (const post of posts) {
+    const hours = post.feed==='Technical' ? 168 : post.feed==='General' ? 48 : 0;
+    const age = now-Date.parse(post.created_at);
+    if (!hours || !(age>=0 && age<hours*3600000)) continue;
+    const votes = activeVotes(post);
+    if (votes.length<3) continue;
+    const points = votes.reduce((sum,v)=>sum+(post.feed==='Technical' && v.kind!=='Interesting' ? 2 : 1),0);
+    eligible.push({post,count:votes.length,points});
+  }
+  return eligible.sort((a,b)=>b.count-a.count || b.points-a.points ||
+    Date.parse(b.post.created_at)-Date.parse(a.post.created_at) ||
+    String(a.post.id).localeCompare(String(b.post.id))).map(x=>x.post);
+}
+
+export function orderedReplies(post) {
+  return [...(post.post_replies || [])].sort((a,b)=>
+    Number(b.id===post.accepted_reply_id)-Number(a.id===post.accepted_reply_id) ||
+    Date.parse(a.created_at)-Date.parse(b.created_at));
 }
