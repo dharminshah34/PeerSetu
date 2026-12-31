@@ -107,7 +107,9 @@ header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.9
 #my-connections .sec-hdr { flex-wrap:wrap; gap:6px; }
 #my-connections .badge { background:var(--blue-bg); color:#075549; vertical-align:middle; }
 #my-connections input { margin:0 0 6px; width:100%; }
-#my-connections > button { margin-top:12px; }
+#my-connections .control-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;overflow-wrap:anywhere}
+#my-connections .control-row + .control-row {border-top:1px solid var(--border)}
+#my-connections > button, #connection-list > button { margin-top:12px; }
 .peer-privacy { padding:12px 14px; background:var(--subtle); border-radius:10px; margin-bottom:12px; }
 .peer-privacy label { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-weight:600; font-size:.88rem; }
 .peer-privacy select { width:auto; max-width:100%; background:white; }

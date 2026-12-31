@@ -98,7 +98,7 @@ ${isSelf ? `
     <button class="btn-ghost btn-sm" id="btn-follow-user" disabled>Follow</button>
     <button class="btn-ghost btn-sm" id="btn-msg-user" data-id="${esc(prof.id)}" data-name="${esc(prof.full_name || 'Member')}">Message</button>
   </span>`}
-  <div data-member-controls></div>
+  ${isSelf ? '' : '<div data-member-controls></div>'}
 </div>
         </div>
         <div class="profile-name">
@@ -117,6 +117,16 @@ ${isSelf ? `
         <div data-solvers hidden></div>
         ${prof.about ? `<div class="profile-about">${esc(prof.about)}</div>` : ''}
       </div>
+    </div>
+
+    <div class="sec-card">
+      <div class="sec-hdr"><h3>Activity</h3></div>
+      <div class="subtabs">
+        <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
+        ${isSelf ? `<button class="subtab ${state.profileTab==='saved'?'active':''}" data-ptab="saved">Saved Posts (${savedPosts.length})</button>` : ''}
+        <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Reacted to (${upvotedPosts.length})</button>
+      </div>
+      <div>${activityHTML}</div>
     </div>
 
     ${state.user ? '<section id="my-connections" class="sec-card"></section>' : ''}
@@ -196,20 +206,12 @@ ${isSelf ? `
         </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your university, school, or professional qualifications.' : 'No qualifications listed yet.'}</div>`}
     </div>
 
-    <div class="sec-card">
-      <div class="sec-hdr"><h3>Activity</h3></div>
-      <div class="subtabs">
-        <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
-        ${isSelf ? `<button class="subtab ${state.profileTab==='saved'?'active':''}" data-ptab="saved">Saved Posts (${savedPosts.length})</button>` : ''}
-        <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Reacted to (${upvotedPosts.length})</button>
-      </div>
-      <div>${activityHTML}</div>
-    </div>
   `;
 
     if (state.user) {
-      mountControls(container.querySelector('[data-member-controls]'),prof,loadData);
       const viewer = state.user.id;
+      mountConnections(container.querySelector('#my-connections'), viewer, null, prof.id);
+      mountControls(container.querySelector('[data-member-controls]'),prof,loadData);
       const summary = container.querySelector('[data-recognition]');
       supabase.from('community_recognition').select('supporters,practical,educational,insightful,solutions')
         .eq('member_id',prof.id).then(({data,error})=>{
@@ -234,7 +236,6 @@ ${isSelf ? `
             '<small>Answers accepted by at least 10 different people per subject.</small>';
           badges.hidden = false;
         });
-      mountConnections(container.querySelector('#my-connections'), viewer, null, prof.id);
     }
    if (isSelf) {
       document.getElementById('btn-open-edit-profile').onclick = () => {
@@ -354,7 +355,7 @@ ${isSelf ? `
       };
     }
 
-    document.querySelectorAll('.subtab').forEach(btn => {
+    container.querySelectorAll('[data-ptab]').forEach(btn => {
       btn.onclick = () => { state.profileTab = btn.dataset.ptab; recordPage(); renderProfilePage(); };
     });
     

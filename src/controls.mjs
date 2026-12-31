@@ -11,10 +11,10 @@ export function mountControls(root,profile,reload) {
   const button = (id,kind,remove,label)=>`<button class="btn-ghost btn-sm"
     data-member="${esc(id)}" data-kind="${kind}" data-remove="${remove}">${label}</button>`;
   if (self) {
-    root.innerHTML = `<details><summary>Muted and blocked members</summary>
-      ${state.controls.map(c=>`<div>${esc(c.label)} ${button(c.target_id,c.kind,true,
+    root.innerHTML = `
+      ${state.controls.map(c=>`<div class="control-row"><span>${esc(c.label)}</span> ${button(c.target_id,c.kind,true,
         c.kind==='block'?'Unblock':'Unmute')}</div>`).join('') || '<small>No muted or blocked members.</small>'}
-      </details>`;
+      `;
   } else {
     const muted = state.muted.has(profile.id);
     root.innerHTML = button(profile.id,'mute',muted,muted?'Unmute':'Mute') +

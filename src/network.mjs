@@ -91,7 +91,31 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
     const more = root.querySelector('[data-expand]');
     const mutual = root.querySelector('[data-mutual]');
     const access = root.querySelector('[data-access]');
-    if (!chat && !visiting) mountVisibility(root.querySelector('.peer-privacy'), ownerId);
+    if (!chat && !visiting) {
+      const header = root.querySelector('.sec-hdr');
+      const panel = document.createElement('div');
+      panel.id = 'connection-list';
+      while (header.nextElementSibling) panel.append(header.nextElementSibling);
+      header.className = 'subtabs';
+      header.innerHTML = `<button class="subtab active" aria-controls="connection-list" aria-pressed="true">Connections </button>
+        <button class="subtab" aria-controls="member-settings" aria-pressed="false">Muted &amp; blocked</button>`;
+      header.firstElementChild.append(total);
+      const settings = document.createElement('div');
+      settings.id = 'member-settings';
+      settings.dataset.memberControls = '';
+      settings.hidden = true;
+      root.append(panel,settings);
+      for (const button of header.children) button.onclick = ()=>{
+        const managing = button===header.lastElementChild;
+        panel.hidden = managing;
+        settings.hidden = !managing;
+        for (const tab of header.children) {
+          tab.classList.toggle('active',tab===button);
+          tab.setAttribute('aria-pressed',String(tab===button));
+        }
+      };
+      mountVisibility(panel.querySelector('.peer-privacy'), ownerId);
+    }
     let network, mutualOnly = false;
     const relations = new Map();
     if (mutual) mutual.onclick = () => {
