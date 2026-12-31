@@ -1,9 +1,16 @@
 import { toast } from './ui.mjs';
-import { kinds } from '../community.mjs?v=four';
+import { domains, kinds } from '../community.mjs?v=four';
 import { state, communityEnabled, supabase, options } from './core.mjs';
 
 export function initPosts({ subjectPicker, requireAuth, loadData, setView, sharePost, recordPage }) {
   let postSubjects = [];
+  const domain = document.getElementById('in-tag');
+  const domainNames = Object.keys(domains).sort();
+  function showSubjects() {
+    if (communityEnabled) subjectPicker('post-subjects', postSubjects,
+      'Subjects (up to 3, first is primary)', null, null, domains[domain.value]?.split('|') || []);
+  }
+  domain.onchange = showSubjects;
   const busy = new Set();
   const dialog = document.getElementById('report-post');
   const form = dialog.querySelector('form');
@@ -39,17 +46,18 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
   document.getElementById('in-feed').onchange = setComposerLabels;
 
   function openPostModal(editPost = null) {
-    if (communityEnabled) {
-      postSubjects = [...(editPost?.subjects || [])];
-      subjectPicker('post-subjects',postSubjects,'Post subjects (first is primary, up to 3)');
-    }
+    const names = [...domainNames];
+    if (editPost?.tag && !names.includes(editPost.tag)) names.push(editPost.tag);
+    domain.replaceChildren(new Option('Choose a domain', ''), ...names.map(name => new Option(name, name)));
+    domain.value = editPost?.tag || (domainNames.includes(state.tag) ? state.tag : '');
+    postSubjects = [...(editPost?.subjects || [])];
+    showSubjects();
     state.editingPostId = editPost ? editPost.id : null;
     document.getElementById('in-feed').value = editPost?.feed || state.tab;
     setComposerLabels();
     document.getElementById('post-feed-group').style.display = editPost ? 'none' : 'block';
 
     if (editPost) {
-      document.getElementById('in-tag').value = editPost.tag;
       document.getElementById('in-title').value = editPost.title;
       document.getElementById('in-body').value = editPost.body;
     } else {
@@ -62,6 +70,7 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
   async function publishOrUpdatePost() {
     if (!requireAuth()) return;
     const tag = document.getElementById('in-tag').value;
+    if (!tag) return toast('Choose a domain before publishing.');
     const title = document.getElementById('in-title').value.trim();
     const body = document.getElementById('in-body').value.trim();
     if (!title || !body) return toast('Enter both headline and details.');

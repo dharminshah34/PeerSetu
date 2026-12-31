@@ -39,18 +39,20 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
       drawSuggestions();
     };
   }
-  function subjectPicker(id, selected, label, save, available = null) {
+  function subjectPicker(id, selected, label, save, available = null, suggestions = []) {
     const el = document.getElementById(id);
     el.hidden = available?.size === 0;
     if (el.hidden) return;
     el.innerHTML = '<div class="label-sm">'+label+'</div><div class="chosen"></div><input type="search" aria-label="'+label+'" placeholder="Search subjects"><div class="matches"></div>';
     const input = el.querySelector('input');
+    if (id === 'post-subjects') input.placeholder = 'Search all subjects';
     const choices = el.querySelector('.matches');
     const draw = () => {
       const term = input.value.trim();
       const visible = s => !available || available.has(s);
       el.querySelector('.chosen').innerHTML = selected.filter(visible).map(s=>`<button type="button" class="act on" data-topic="${esc(s)}">${esc(s)} ×</button>`).join('');
-      const list = term ? searchSubjects(term).filter(s=>visible(s) && !selected.includes(s)).slice(0,8) : [];
+      const list = term ? searchSubjects(term).filter(s=>visible(s) && !selected.includes(s)).slice(0,8)
+        : suggestions.filter(s=>!selected.includes(s));
       choices.innerHTML = list.map(s=>`<button type="button" data-topic="${esc(s)}">+ ${esc(s)}</button>`).join('') ||
         (term ? (available ? '<small>No other matching subjects with posts in this feed.</small>' :
           '<small>No more matches. You can continue without this subject.</small>') : '');

@@ -264,6 +264,7 @@ body { padding-bottom:60px; }
 .reactions summary {cursor:pointer;font-weight:600}
 .reactions button,.matches button,.chosen button {margin:4px 0;white-space:normal;text-align:left}
 .matches button {font-size:13px}
+#post-subjects .matches {max-height:9rem;overflow-y:auto}
 #interests input {margin-top:6px}
 
 #search-launch {display:flex; align-items:center; gap:8px; color:#37554c; background:#fffefa; border:0; border-radius:24px; cursor:pointer; padding:10px 14px; font:14px system-ui}

@@ -1,3 +1,4 @@
+import { domains } from '../community.mjs?v=four';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 // Enable only after the community schema and access rules are verified.
@@ -14,7 +15,8 @@ const DESC = {
   Technical: 'Deep domain discussions, architecture teardowns, and practitioner playbooks.',
   General: 'Career milestones, reflections, and broader industry conversations.'
 };
-const TAGS = ['All', 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
+// Older posts and saved feed links still use the original four labels.
+const TAGS = ['All', ...Object.keys(domains), 'Finance & Tax', 'Engineering', 'Product & Growth', 'Operations'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_MAP = {
   jan: 'Jan', january: 'Jan', feb: 'Feb', february: 'Feb', mar: 'Mar', march: 'Mar',
