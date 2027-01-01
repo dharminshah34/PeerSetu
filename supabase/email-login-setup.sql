@@ -30,7 +30,8 @@ begin
   if method in ('token_refresh','recovery','email/signup','email_change') then
     return jsonb_build_object('claims',event->'claims');
   end if;
-  select user_agent into agent from auth.sessions
+  -- The edge runtime appends its version after a space.
+  select split_part(user_agent,' ',1) into agent from auth.sessions
     where id=(event->'claims'->>'session_id')::uuid and user_id=(event->>'user_id')::uuid;
   if agent ~ '^PeerSetu/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     delete from public.login_checks
