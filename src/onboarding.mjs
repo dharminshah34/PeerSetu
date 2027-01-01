@@ -162,7 +162,7 @@ export function createOnboarding({loadData,pickSubjects}) {
       <p class="muted-sm">All fields are optional. Check any suggestions before saving. Saved details appear on your public profile.</p>
       <form id="setup-form">
       ${field('headline','Professional headline',existing.headline || suggested.headline)}
-      <label class="fg">Industry<input list="industry-options" maxlength="60" name="industry_code" placeholder="Search or type a new industry" value="${esc(industryLabel(existing.industry_code || suggested.industry || clean(p.industry)))}"></label>
+      <div class="fg"><label for="setup-industry">Industry</label><input id="setup-industry" autocomplete="off" maxlength="60" name="industry_code" placeholder="Search or type a new industry" value="${esc(industryLabel(existing.industry_code || suggested.industry || clean(p.industry)))}"></div>
       ${field('location','Location',existing.location || p.location)}${field('credentials','Qualifications',existing.credentials || p.credentials)}
       <label class="fg">About (up to 50 words)<textarea name="about">${esc(clean(existing.about || p.about))}</textarea></label>
       <div id="roles"></div><button class="act" type="button" id="add-role">+ Experience</button>
@@ -173,7 +173,7 @@ export function createOnboarding({loadData,pickSubjects}) {
       <div class="modal-actions"><button type="button" class="btn-ghost" data-back>Back</button>
       <button type="button" class="btn-ghost" data-skip>Skip for now</button>
       <button class="btn">Save and continue</button></div></form>`);
-    fillIndustries(byId('industry-options'),state.profilesMap);
+    fillIndustries(byId('setup-form').elements.industry_code,state.profilesMap);
     const form=byId('setup-form'),status=form.querySelector('[role=status]');
     form.querySelector('[data-back]').onclick=start;
     function add(role,r={}) {

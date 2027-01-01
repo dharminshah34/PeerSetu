@@ -7,7 +7,7 @@ import { modes, rememberFeed, loadPeers } from './preferences.mjs';
 import { reactionBar } from './reactions.mjs';
 import { rankDiscover, rankQuestions } from './discover.mjs';
 
-import { suggestPeople } from './people.mjs';
+import { displayHeadline, suggestPeople } from './people.mjs';
 
 export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPost, setView }) {
   const dismissed = new Map();
@@ -170,7 +170,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
     reader.hidden = !state.user;
     if (state.user) {
       reader.innerHTML = avatarHTML(state.profile || {}, 'avatar') +
-        '<div><strong>'+esc(state.profile?.full_name || 'Member')+'</strong><small>'+esc(state.profile?.headline || '')+'</small><button class="read-alert">View profile →</button></div>';
+        '<div><strong>'+esc(state.profile?.full_name || 'Member')+'</strong><small>'+esc(displayHeadline(state.profile,state.experiences))+'</small><button class="read-alert">View profile →</button></div>';
       reader.querySelector('button').onclick = () => document.getElementById('user-pill').click();
     }
     document.getElementById('allowance').hidden = !state.user || state.tab!=='Technical';
@@ -348,7 +348,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
                 <span>${esc(p.author?.full_name || 'Peer Member')}</span>
                 ${verifiedBadgeHTML(p.author?.verified_domain)}
               </div>
-              <div class="author-meta">${esc(p.author?.headline || 'Member')} • ${timeAgo(p.created_at)}</div>
+              <div class="author-meta">${displayHeadline(p.author,state.experiences) ? esc(displayHeadline(p.author,state.experiences))+' • ' : ''}${timeAgo(p.created_at)}</div>
             </div>
           </div>
           <div class="pills">

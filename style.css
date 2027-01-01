@@ -398,3 +398,36 @@ body { padding-bottom:60px; }
 #admin-panel form {display:grid;gap:10px}
 #admin-panel [aria-pressed=true] {background:#075549;color:white}
 #admin-open[hidden],#admin-panel [hidden] {display:none}
+
+/* Keep industry choices inside the scrolling form. */
+.industry-menu[hidden] { display:none }
+.industry-menu {
+  margin-top:5px; padding:4px; border:1px solid #c9dcd5; border-radius:10px;
+  background:white; max-height:min(180px,30dvh); overflow-y:auto; overscroll-behavior:contain;
+}
+.industry-menu [role=option] {
+  padding:9px 11px; border-radius:6px; color:#173e36; font-size:.9rem;
+  line-height:1.4; cursor:pointer; overflow-wrap:anywhere;
+}
+.industry-menu [role=option]:is(:hover,[aria-selected=true]) {background:#e5f3ec;color:#064e42}
+#profile-edit-modal .modal {max-width:560px; padding-block-end:0; scroll-padding-bottom:76px}
+#profile-edit-modal .modal-actions {position:sticky;bottom:0;background:white;padding:14px 0;border-top:1px solid #dae6df;z-index:2}
+#profile-edit-modal #ed-subjects {margin-bottom:5px}
+#profile-edit-modal .muted-sm {margin-bottom:18px;font-size:.82rem}
+#ed-avatar-file::file-selector-button {border:0;border-radius:6px;background:#e5f3ec;color:#064e42;padding:6px 10px;margin-right:10px;font-weight:600;cursor:pointer}
+
+.company-history {padding:16px 0; overflow-wrap:anywhere}
+.company-history + .company-history {border-top:1px solid var(--border)}
+.company-heading {display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.company-heading strong {font-size:1.08rem;color:var(--text)}
+.role-history {margin:8px 0 0 6px}
+.role-history .exp-item {position:relative;padding:10px 0 10px 22px;border:0}
+.role-history .exp-item::before {content:"";position:absolute;left:-5px;top:17px;width:10px;height:10px;background:#12675b;border-radius:50%}
+.role-history .exp-item:not(:last-child)::after {content:"";position:absolute;left:-1px;top:31px;bottom:-13px;width:2px;background:#d5e6de}
+#my-connections [hidden] {display:none}
+#connection-requests .peer-row {flex-wrap:wrap}
+#connection-requests .peer-open {flex:1 1 180px}
+@media(max-width:520px){
+  .role-history .exp-item > div:first-child {flex-wrap:wrap}
+  #connection-requests .peer-open {flex-basis:100%}
+}

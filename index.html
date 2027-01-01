@@ -121,21 +121,20 @@
   </div>
 </div>
 
-<datalist id="industry-options"></datalist>
 <!-- Edit Profile Modal -->
 <div class="modal-bg" id="profile-edit-modal">
   <div class="modal">
     <h3>Edit Profile</h3>
-    <div class="fg"><label>Full Name</label><input id="ed-name" /></div>
-    <div class="fg"><label>Profile Photo (max 2 MB)</label><input type="file" id="ed-avatar-file" accept="image/*" />
+    <div class="fg"><label for="ed-name">Full name</label><input id="ed-name" /></div>
+    <div class="fg"><label for="ed-avatar-file">Profile photo (up to 2 MB)</label><input type="file" id="ed-avatar-file" accept="image/*" />
       <button type="button" id="remove-photo" class="act" hidden>Remove photo</button></div>
     <div class="fg"><label for="ed-headline">Professional headline</label><input id="ed-headline" placeholder="e.g., Senior Financial Accountant • Controllership" /></div>
-    <div class="fg"><label>Location</label><input id="ed-location" placeholder="e.g., Mumbai, India" /></div>
-    <div class="fg"><label for="ed-industry">Industry (public, optional)</label><input id="ed-industry" list="industry-options" maxlength="60" placeholder="Search or type a new industry" /></div>
+    <div class="fg"><label for="ed-location">Location</label><input id="ed-location" placeholder="e.g., Mumbai, India" /></div>
+    <div class="fg"><label for="ed-industry">Industry (public, optional)</label><input id="ed-industry" autocomplete="off" maxlength="60" placeholder="Search or type a new industry" /></div>
     <div class="fg" id="ed-subjects"></div>
-    <p class="muted-sm">These topics appear on your public profile and help people find you. Your private feed interests stay separate.</p>
-    <div class="fg"><label>Credentials / Designations</label><input id="ed-credentials" placeholder="e.g., Chartered Accountant (CA)" /></div>
-    <div class="fg"><label>About</label><textarea id="ed-about" rows="3" placeholder="Share your domain focus, experience, and areas where peers can reach out..."></textarea></div>
+    <p class="muted-sm">These topics are public. Your feed interests stay private.</p>
+    <div class="fg"><label for="ed-credentials">Credentials or designations</label><input id="ed-credentials" placeholder="e.g., Chartered Accountant (CA)" /></div>
+    <div class="fg"><label for="ed-about">About</label><textarea id="ed-about" rows="3" placeholder="Share your domain focus, experience, and areas where peers can reach out..."></textarea></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="btn-close-profile-edit">Cancel</button>
       <button class="btn" id="btn-save-profile">Save Profile</button>

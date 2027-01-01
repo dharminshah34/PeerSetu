@@ -257,3 +257,38 @@ test('questions prioritize relevant open requests and put accepted answers first
   assert.deepEqual(orderedReplies(solved).map(p=>p.id),['accepted','early']);
   assert.equal(orderedReplies(open)[0].id,'early');
 });
+
+test('industry search includes custom entries and filters case-insensitively',async()=>{
+  const {industryMatches}=await import('../src/people.mjs');
+  const profiles={one:{industry_code:'finance'},two:{industry_code:'Aerospace'}};
+  assert.deepEqual(industryMatches(profiles,' FINAN '),['Financial services']);
+  assert.deepEqual(industryMatches(profiles,'space'),['Aerospace']);
+  assert.deepEqual(industryMatches(profiles,'zzzz'),[]);
+});
+
+test('profile headlines ignore placeholders and only use that member’s current role',async()=>{
+  const {displayHeadline}=await import('../src/people.mjs');
+  const role={profile_id:'a',role_title:'Lead',organization:'Studio',period:'May 2020 - Present'};
+  assert.equal(displayHeadline({id:'a',headline:'Member • PeerSetu'},[role]),'Lead at Studio');
+  assert.equal(displayHeadline({id:'b',headline:'PeerSetu Member'},[role]),'');
+  assert.equal(displayHeadline({id:'a',headline:'Designer'},[role]),'Designer');
+});
+test('company tenure counts shared months once and excludes gaps',async()=>{
+  const {groupRoles}=await import('../src/people.mjs');
+  const roles=['Oct 2015 - Dec 2017','Aug 2014 - Sep 2015','Aug 2013 - Aug 2014','Aug 2010 - Aug 2013'].map((period,i)=>({period,organization:i?'Studio':' STUDIO '}));
+  const [group]=groupRoles(roles);
+  assert.equal(group.roles.length,4);
+  assert.equal(group.duration,'7 yrs 5 mos');
+  assert.equal(group.roles[0].duration,'2 yrs 3 mos');
+  assert.equal(groupRoles([roles[0],roles[2]])[0].duration,'3 yrs 4 mos');
+  assert.equal(groupRoles([{organization:'Studio',period:'2019'}])[0].duration,'');
+});
+test('incoming requests exclude sent, unrelated and already accepted connections',async()=>{
+  const {connectionLists}=await import('../src/network.mjs');
+  const pending=(requester_id,receiver_id)=>({requester_id,receiver_id,status:'pending'});
+  const rows=[pending('a','me'),pending('me','b'),pending('c','d'),pending('e','me'),
+    {...pending('me','e'),status:'accepted'}];
+  const {accepted,incoming}=connectionLists(rows,'me');
+  assert.deepEqual([...accepted],['e']);
+  assert.deepEqual(incoming,[rows[0]]);
+});

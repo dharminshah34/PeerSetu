@@ -1,6 +1,19 @@
+import { displayHeadline } from './people.mjs';
 import { esc, avatarHTML, toast } from './ui.mjs';
 import { state, supabase, profileFields } from './core.mjs';
 import { loadPeers } from './preferences.mjs';
+
+export function connectionLists(rows,ownerId) {
+  const accepted=new Set(),incoming=[];
+  for(const row of rows) {
+    if(row.requester_id!==ownerId && row.receiver_id!==ownerId) continue;
+    const other=row.requester_id===ownerId?row.receiver_id:row.requester_id;
+    if(other===ownerId)continue;
+    if(row.status==='accepted')accepted.add(other);
+    else if(row.status==='pending' && row.receiver_id===ownerId)incoming.push(row);
+  }
+  return {accepted,incoming:incoming.filter(row=>!accepted.has(row.requester_id))};
+}
 
 export function createNetwork({ getMessenger, setView, openAuthModal, refreshAlerts }) {
   function mountVisibility(panel, id) {
@@ -91,6 +104,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
     const more = root.querySelector('[data-expand]');
     const mutual = root.querySelector('[data-mutual]');
     const access = root.querySelector('[data-access]');
+    let requests, count;
     if (!chat && !visiting) {
       const header = root.querySelector('.sec-hdr');
       const panel = document.createElement('div');
@@ -98,16 +112,47 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
       while (header.nextElementSibling) panel.append(header.nextElementSibling);
       header.className = 'subtabs';
       header.innerHTML = `<button class="subtab active" aria-controls="connection-list" aria-pressed="true">Connections </button>
+        <button class="subtab" aria-controls="connection-requests" aria-pressed="false">Requests <span class="badge"></span></button>
         <button class="subtab" aria-controls="member-settings" aria-pressed="false">Muted &amp; blocked</button>`;
       header.firstElementChild.append(total);
       const settings = document.createElement('div');
       settings.id = 'member-settings';
       settings.dataset.memberControls = '';
       settings.hidden = true;
-      root.append(panel,settings);
+      requests=document.createElement('div');
+      requests.id='connection-requests';
+      requests.hidden=true;
+      requests.setAttribute('aria-live','polite');
+      requests.textContent='Loading requests…';
+      count=header.querySelector('[aria-controls="connection-requests"] .badge');
+      root.append(panel,requests,settings);
+      requests.onclick=async event=>{
+        const button=event.target.closest('button');
+        if(!button || !active()) return;
+        if(button.dataset.profile) return setView('profile',button.dataset.profile);
+        if(button.hasAttribute('data-retry')) return refresh();
+        if(!button.dataset.request) return;
+        const accept=button.dataset.request==='accept';
+        const row=button.closest('.peer-row');
+        row.querySelectorAll('button').forEach(b=>b.disabled=true);
+        try{
+          const table=supabase.from('connections');
+          const action=accept?table.update({status:'accepted',updated_at:new Date().toISOString()}):table.delete();
+          const {data,error}=await action.eq('id',row.dataset.id).eq('receiver_id',ownerId).eq('status','pending').select('id');
+          if(!active())return;
+          if(error)throw error;
+          toast(!data?.length?'Request already handled.':accept?'Connected!':'Request declined.');
+          refreshConnections();
+          refreshAlerts();
+          if(accept)await loadPeers(ownerId);
+        }catch{
+          if(active()){toast('Could not update the request. Please try again.');refresh();}
+        }
+      };
       for (const button of header.children) button.onclick = ()=>{
         const managing = button===header.lastElementChild;
-        panel.hidden = managing;
+        panel.hidden = button!==header.firstElementChild;
+        requests.hidden = button.getAttribute('aria-controls')!=='connection-requests';
         settings.hidden = !managing;
         for (const tab of header.children) {
           tab.classList.toggle('active',tab===button);
@@ -139,7 +184,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
       const term = search.value.trim().toLowerCase();
       const shared = visiting && (!network.can_view_list || mutualOnly);
       const matches = people.filter(p => (!shared || relations.get(p.id) === 'accepted') &&
-        [p.full_name, p.headline].some(v => v?.toLowerCase().includes(term)));
+        [p.full_name, displayHeadline(p,state.experiences)].some(v => v?.toLowerCase().includes(term)));
       total.textContent = visiting ? network.total : people.length;
       if (visiting) {
         mutual.hidden = !network.can_view_list;
@@ -155,7 +200,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
         <button class="peer-open" data-profile="${esc(p.id)}">
           ${avatarHTML(p)}
           <span><strong>${esc(p.full_name || 'Member')}</strong>
-          <small>${esc(p.headline || 'PeerSetu Member')}</small></span>
+          <small>${esc(displayHeadline(p,state.experiences))}</small></span>
         </button>
         ${peerAction(p)}
       </div>`).join('') || `<p class="muted-sm">${term ? 'No matching connections.' :
@@ -190,10 +235,10 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
         const next = visiting ? await visibleNetwork(member, () => active() && request === version) : null;
         if (!active() || request !== version) return;
         const ids = next?.ids || new Set();
-        const latest = new Map();
+        const latest = new Map(), ownRows=[];
         for (let start = 0; ; start += 100) {
-          let query = supabase.from('connections').select('requester_id,receiver_id,status');
-          if (!visiting) query = query.eq('status','accepted');
+          let query = supabase.from('connections').select('id,requester_id,receiver_id,status');
+          if (chat && !visiting) query = query.eq('status','accepted');
           const { data, error } = await query
             .or(`requester_id.eq.${ownerId},receiver_id.eq.${ownerId}`)
             .order('id').range(start, start + 99);
@@ -203,18 +248,34 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
             const outgoing = row.requester_id === ownerId;
             const other = outgoing ? row.receiver_id : row.requester_id;
             if (!outgoing && row.receiver_id !== ownerId) continue;
-            if (!visiting) ids.add(other);
+            if (!visiting) ownRows.push(row);
             latest.set(other, row.status === 'accepted' ? 'accepted' : outgoing ? 'pending' : 'incoming');
           }
           if (data.length < 100) break;
         }
-        if (!visiting) ids.delete(ownerId);
-        const missing = [...ids].filter(id => !state.profilesMap[id]);
+        const {accepted,incoming}=connectionLists(ownRows,ownerId);
+        for(const id of accepted) ids.add(id);
+        const missing = [...new Set([...ids,...incoming.map(row=>row.requester_id)])].filter(id => !state.profilesMap[id]);
         for (let i = 0; i < missing.length; i += 40) {
           const { data, error } = await supabase.from('profiles').select(profileFields).in('id', missing.slice(i,i+40));
           if (!active() || request !== version) return;
           if (error) throw error;
           for (const p of data) state.profilesMap[p.id] = p;
+        }
+        if(requests){
+          count.textContent=incoming.length;
+          requests.innerHTML=incoming.map(row=>{
+            const person=state.profilesMap[row.requester_id];
+            const title=displayHeadline(person,state.experiences);
+            return `<div class="peer-row" data-id="${esc(row.id)}">
+              <button class="peer-open" data-profile="${esc(row.requester_id)}">
+                ${person?avatarHTML(person):''}<span><strong>${esc(person?.full_name || 'Member')}</strong>
+                ${title?'<small>'+esc(title)+'</small>':''}</span>
+              </button>
+              <button class="btn btn-sm" data-request="accept">Accept</button>
+              <button class="btn-ghost btn-sm" data-request="decline">Decline</button>
+            </div>`;
+          }).join('') || '<p class="muted-sm">No pending connection requests.</p>';
         }
         network = next;
         relations.clear();
@@ -231,6 +292,10 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
         if (access) access.textContent = '';
         people = [];
         more.hidden = true;
+        if(requests){
+          count.textContent='';
+          requests.innerHTML='<button class="read-alert" data-retry>Retry loading requests</button>';
+        }
         total.textContent = '';
         grid.innerHTML = '<p class="muted-sm">Could not load connections. <button class="read-alert" data-retry>Retry</button></p>';
       }

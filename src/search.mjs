@@ -1,4 +1,4 @@
-import {industryLabel} from './people.mjs';
+import {displayHeadline,industryLabel} from './people.mjs';
 import { esc, avatarHTML } from './ui.mjs';
 import { searchSubjects } from '../community.mjs?v=four';
 import { communityEnabled, state, supabase, options } from './core.mjs';
@@ -23,7 +23,7 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
         button('connect',p.id,relation?'Requested':'Connect',!!relation || !relations);
       return `<div class="result-row">${avatarHTML(p)}
       <button class="result-title" data-find="profile" data-key="${esc(p.id)}">
-        ${esc(p.full_name || 'Member')}<small>${esc(p.headline)}${connected?' · Connected':''}</small>
+        ${esc(p.full_name || 'Member')}<small>${esc([displayHeadline(p,state.experiences),connected?'Connected':''].filter(Boolean).join(' · '))}</small>
       </button>${button('follow',p.id,followed?'Unfollow':'Follow',!following)}${connect}</div>`;
     }
     function draw() {

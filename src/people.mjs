@@ -17,9 +17,71 @@ export function industryCode(text) {
   if (value.length>60 || /[<>\p{Cc}]/u.test(value) || !/[\p{L}\p{N}]/u.test(value)) return false;
   return Object.keys(industries).find(k=>[k,industries[k].toLowerCase()].includes(value.toLowerCase())) || value;
 }
-export function fillIndustries(list,profiles) {
+export function industryMatches(profiles,query) {
   const choices=new Set([...Object.values(industries),...Object.values(profiles).map(p=>industryLabel(p.industry_code)).filter(Boolean)]);
-  list.replaceChildren(...[...choices].sort().map(label=>new Option(label,label)));
+  return [...choices].filter(label=>norm(label).includes(norm(query))).sort();
+}
+export function fillIndustries(input,profiles) {
+  const list=document.createElement('div');
+  list.className='industry-menu';
+  list.id=(input.id || 'setup-industry')+'-options';
+  list.setAttribute('role','listbox');
+  list.setAttribute('aria-label','Industries');
+  input.setAttribute('role','combobox');
+  input.setAttribute('aria-autocomplete','list');
+  input.setAttribute('aria-controls',list.id);
+  input.nextElementSibling?.classList.contains('industry-menu') && input.nextElementSibling.remove();
+  input.after(list);
+  let active=-1;
+  function close(){
+    list.hidden=true;
+    active=-1;
+    input.setAttribute('aria-expanded','false');
+    input.removeAttribute('aria-activedescendant');
+  }
+  function show(){
+    close();
+    const values=industryMatches(profiles,input.value);
+    const custom=industryCode(input.value);
+    if(custom && !values.some(v=>norm(v)===norm(input.value))) values.unshift(input.value.trim());
+    list.replaceChildren(...values.map((value,i)=>{
+      const option=document.createElement('div');
+      option.id=list.id+'-'+i;
+      option.setAttribute('role','option');
+      option.textContent=value;
+      option.onmousedown=e=>e.preventDefault();
+      option.onclick=()=>{
+        input.value=value;
+        close();
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+      return option;
+    }));
+    if(values.length){
+      list.hidden=false;
+      list.scrollTop=0;
+      input.setAttribute('aria-expanded','true');
+    }
+  }
+  close();
+  input.onfocus=input.oninput=show;
+  input.onclick=()=>{if(list.hidden)show();};
+  input.onblur=close;
+  input.onkeydown=e=>{
+    if(e.key==='Escape' && !list.hidden){e.stopPropagation();e.preventDefault();close();return;}
+    if(e.key==='Enter' && active>=0){e.preventDefault();list.children[active].click();return;}
+    if(!['ArrowDown','ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    if(list.hidden)show();
+    if(list.hidden)return;
+    const n=list.children.length;
+    list.children[active]?.setAttribute('aria-selected','false');
+    active=e.key==='ArrowDown'?(active+1)%n:active<=0?n-1:active-1;
+    const opt=list.children[active];
+    opt.setAttribute('aria-selected','true');
+    input.setAttribute('aria-activedescendant',opt.id);
+    opt.scrollIntoView({block:'nearest'});
+  };
 }
 const norm = s=>(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 function employment(row) {
@@ -90,4 +152,31 @@ export function suggestPeople(state,options,hidden) {
       reasons:signals.slice(0,2).map(s=>s[1])});
   }
   return results.sort((a,b)=>b.score-a.score || a.person.id.localeCompare(b.person.id)).slice(0,3);
+}
+
+export function displayHeadline(profile, roles=[]) {
+  const headline=(profile?.headline || '').trim();
+  if(headline && !/^(?:peersetu[ ·•|\-]*member|member(?:[ ·•|\-]*peersetu)?)$/i.test(headline)) return headline;
+  const current=roles.find(r=>r.profile_id===profile?.id && employment(r).current);
+  return current ? [current.role_title,current.organization].filter(Boolean).join(' at ') : '';
+}
+
+export function groupRoles(sorted,now=new Date()){
+  const companies=new Map();
+  for(const role of sorted){
+    const key=norm(role.organization) || role.id;
+    if(!companies.has(key)) companies.set(key,{name:role.organization,roles:[],months:new Set(),complete:true});
+    const company=companies.get(key);
+    const {from,to,current}=employment(role);
+    const end=current?now.getFullYear()*12+now.getMonth():to;
+    const valid=Number.isFinite(from)&&Number.isFinite(end)&&end>=from;
+    if(valid) for(let i=from;i<=end;i++) company.months.add(i);
+    else company.complete=false;
+    company.roles.push({...role,duration:valid?duration(end-from+1):''});
+  }
+  return [...companies.values()].map(c=>({name:c.name,roles:c.roles,duration:c.complete?duration(c.months.size):''}));
+}
+function duration(n){
+  const years=Math.floor(n/12),months=n%12;
+  return [years && years+(years===1?' yr':' yrs'),months && months+(months===1?' mo':' mos')].filter(Boolean).join(' ');
 }

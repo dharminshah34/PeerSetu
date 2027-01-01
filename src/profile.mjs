@@ -6,7 +6,7 @@ import { sortExperiencesByPeriod, limitWords } from './cv.mjs';
 import { reactionIcons } from './reactions.mjs';
 import { mountControls } from './controls.mjs';
 import {postBody} from './preview.mjs';
-import {industryCode,industryLabel,fillIndustries} from './people.mjs';
+import {displayHeadline,groupRoles,industryCode,industryLabel,fillIndustries} from './people.mjs';
 import { profileLink } from './links.mjs';
 
 export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
@@ -58,7 +58,8 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
     const userPosts = state.posts.filter(p => p.author_id === prof.id);
     const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id) ||
       activeVotes(p).some(v=>v.user_id===prof.id));
-    const exps = state.experiences.filter(e => e.profile_id === prof.id);
+    const exps = sortExperiencesByPeriod(state.experiences.filter(e => e.profile_id === prof.id));
+    const headline=displayHeadline(prof,exps);
     const edus = state.user ? state.educations.filter(e => e.profile_id === prof.id) : [];
     const drafts = isSelf ? loadLocalEducations(prof.id) : [];
 
@@ -116,7 +117,7 @@ ${isSelf ? `
           <span>${esc(prof.full_name)}</span>
           ${verifiedBadgeHTML(prof.verified_domain)}
         </div>
-        <div class="profile-headline">${esc(prof.headline || 'PeerSetu Member')}</div>
+        ${headline ? `<div class="profile-headline">${esc(headline)}</div>` : ''}
         <div class="profile-meta">
           ${prof.location ? `<span>📍 ${esc(prof.location)}</span>` : ''}
           ${prof.credentials ? `<span>🎓 ${esc(prof.credentials)}</span>` : ''}
@@ -150,13 +151,20 @@ ${isSelf ? `
             <button class="btn-ghost btn-sm" id="btn-open-exp">+ Add Role</button>
           </div>` : ''}
       </div>
-      ${exps.length ? sortExperiencesByPeriod(exps).map(e => `
+      ${exps.length ? groupRoles(exps).map(company => `
+        <section class="company-history">
+          <div class="company-heading"><div><strong>${esc(company.name)}</strong>
+            ${company.roles.length>1 && company.duration ? '<div class="exp-period">'+company.duration+'</div>':''}</div>
+            ${isSelf ? '<button class="read-alert" data-add-role="'+esc(company.name)+'">+ Add role here</button>':''}
+          </div>
+          <div class="role-history">
+          ${company.roles.map(e => `
         <div class="exp-item">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
             <div>
               <div class="exp-role">${esc(e.role_title)}</div>
-              <div class="exp-org">${esc(e.organization)}</div>
-              <div class="exp-period">${esc(e.period)}</div>
+
+              <div class="exp-period">${esc(e.period)}${e.duration ? " · "+e.duration : ""}</div>
             </div>
             ${isSelf ? `
               <div style="display:flex;gap:10px;align-items:center;">
@@ -165,7 +173,7 @@ ${isSelf ? `
               </div>` : ''}
           </div>
           ${e.summary ? `<div class="exp-sum">${esc(e.summary)}</div>` : ''}
-        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add roles here or import experience and education in Profile setup.' : 'No experience entries added yet.'}</div>`}
+        </div>`).join('')}</div></section>`).join('') : `<div class="muted-sm">${isSelf ? 'Add roles here or import experience and education in Profile setup.' : 'No experience entries added yet.'}</div>`}
     </div>
 
     <div class="sec-card">
@@ -256,12 +264,12 @@ ${isSelf ? `
         pendingAvatarFile = null;
         pendingAvatarDataUrl = '';
         document.getElementById('ed-name').value = prof.full_name || '';
-        document.getElementById('ed-headline').value = prof.headline || '';
+        document.getElementById('ed-headline').value = displayHeadline(prof);
         document.getElementById('ed-location').value = prof.location || '';
         document.getElementById('ed-credentials').value = prof.credentials || '';
         document.getElementById('ed-about').value = prof.about || '';
         const industry = document.getElementById('ed-industry');
-        fillIndustries(document.getElementById('industry-options'),state.profilesMap);
+        fillIndustries(industry,state.profilesMap);
         industry.value=industryLabel(prof.industry_code);
         publicTopics = [...(prof.public_subjects || [])];
         pickSubjects('ed-subjects',publicTopics,'Public topics (optional, up to 5)');
@@ -284,6 +292,13 @@ ${isSelf ? `
     const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     if (isSelf) bindClick('resume-setup', reopenSetup);
 
+    if(isSelf) container.querySelectorAll('[data-add-role]').forEach(button=>{
+      button.onclick=()=>{
+        document.getElementById('btn-open-exp').click();
+        document.getElementById('exp-org').value=button.dataset.addRole;
+        document.getElementById('exp-title').focus();
+      };
+    });
     bindClick('btn-open-exp', () => {
       state.editingExpId = null;
       document.getElementById('exp-title').value = '';
@@ -367,7 +382,7 @@ ${isSelf ? `
     container.querySelectorAll('[data-ptab]').forEach(btn => {
       btn.onclick = () => { state.profileTab = btn.dataset.ptab; recordPage(); renderProfilePage(); };
     });
-    
+
   document.querySelectorAll('[data-action="edit-exp"]').forEach(btn => {
       btn.onclick = () => {
         const exp = exps.find(item => String(item.id) === String(btn.dataset.id));
