@@ -1,3 +1,4 @@
+import {industryLabel} from './people.mjs';
 import { esc, avatarHTML } from './ui.mjs';
 import { searchSubjects } from '../community.mjs?v=four';
 import { communityEnabled, state, supabase, options } from './core.mjs';
@@ -23,14 +24,14 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
       return `<div class="result-row">${avatarHTML(p)}
       <button class="result-title" data-find="profile" data-key="${esc(p.id)}">
         ${esc(p.full_name || 'Member')}<small>${esc(p.headline)}${connected?' · Connected':''}</small>
-      </button>${button('follow',p.id,followed?'Following':'Follow',followed||!following)}${connect}</div>`;
+      </button>${button('follow',p.id,followed?'Unfollow':'Follow',!following)}${connect}</div>`;
     }
     function draw() {
       const term = clean(query.value);
       const words = term.split(/\s+/);
       const matches = text => words.every(w=>clean(text).includes(w));
       const people = Object.values(state.profilesMap).filter(p=>p.id!==uid &&
-        matches([p.full_name,p.headline,p.location,p.credentials].join(' ')))
+        matches([p.full_name,p.headline,p.location,p.credentials,industryLabel(p.industry_code)].join(' ')))
         .sort((a,b)=>Number(clean(b.full_name).startsWith(term))-Number(clean(a.full_name).startsWith(term)));
       const subjects = new Set(state.posts.flatMap(p=>p.subjects||[]));
       const topics = searchSubjects(term).filter(s=>subjects.has(s));
@@ -102,8 +103,10 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
       if (find==='message') { panel.close(); return getMessenger().open(key,true); }
       btn.disabled=true;
       const token=version;
+      const unfollow=find==='follow' && following.has(key);
+      const pair={follower_id:uid,following_id:key};
       const request = find==='follow'
-        ? supabase.from('follows').insert({follower_id:uid,following_id:key}).select('following_id')
+        ? (unfollow ? supabase.from('follows').delete().match(pair) : supabase.from('follows').insert(pair)).select('following_id')
         : supabase.from('connections').insert({requester_id:uid,receiver_id:key,status:'pending'}).select('requester_id');
       const {data,error} = await request;
       if (token!==version || uid!==state.user?.id) return;
@@ -112,7 +115,10 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
         results.insertAdjacentHTML('afterbegin','<p role="alert">Could not confirm this action. Check the member’s profile.</p>');
         return;
       }
-      if (find==='follow') { following.add(key); options.peers.add(key); }
+      if (unfollow) {
+        following.delete(key);
+        if (relations?.get(key)!=='accepted') options.peers.delete(key);
+      } else if (find==='follow') { following.add(key); options.peers.add(key); }
       else relations.set(key,'requested');
       draw();
       refreshConnections();

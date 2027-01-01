@@ -1,3 +1,4 @@
+import {postBody} from './preview.mjs';
 import {libraryName, keyOf} from './catalog.mjs';
 import { toast, esc, avatarHTML, timeAgo, verifiedBadgeHTML } from './ui.mjs';
 import { subjects, searchSubjects, kinds, topPosts, orderedReplies, questionStates, statusOf, activeVotes } from '../community.mjs?v=four';
@@ -238,7 +239,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
         recordPage(true);
       }
       if (feedPosts.length) feedOptions(top.length>0);
-      const available = new Set(feedPosts.flatMap(p=>p.subjects || []));
+      const available = new Set(state.tab==='General'?[]:feedPosts.flatMap(p=>p.subjects || []));
       subjectPicker('interests',options.interests,'My interests',()=>{
         state.tag = 'All';
         if (!options.interests.some(s=>available.has(s))) options.interestsOnly = false;
@@ -267,11 +268,11 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
         : options.mode==='Trending' ? top
         : options.mode==='My Peers' ? candidates : rankDiscover(candidates,options.interests);
       feedPosts = ordered.filter(p=>
-        (p === linkedPost || !options.interestsOnly || active.some(s=>p.subjects?.includes(s))) &&
+        (state.tab==='General' || p === linkedPost || !options.interestsOnly || active.some(s=>p.subjects?.includes(s))) &&
         (!options.filter || (p.feed==='Q&A' ? statusOf(p)===options.filter :
           activeVotes(p).some(v=>v.kind===options.filter))));
     }
-    if (!feedPosts.some(p=>p.tag===state.tag)) state.tag = 'All';
+    if (state.tab==='General' || !feedPosts.some(p=>p.tag===state.tag)) state.tag = 'All';
     document.getElementById('tags').innerHTML = [...new Set([...TAGS,...feedPosts.map(p=>p.tag).filter(Boolean)])].map(g => {
       const count = feedPosts.filter(p => g === 'All' || p.tag === g).length;
       if (!count && g !== 'All') return '';
@@ -280,7 +281,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
     </button>`;
     }).join('');
 
-    document.getElementById('domains').hidden = new Set(feedPosts.map(p=>p.tag)).size < 2;
+    document.getElementById('domains').hidden = state.tab==='General' || new Set(feedPosts.map(p=>p.tag)).size < 2;
     const list = feedPosts.filter(p => state.tag === 'All' || p.tag === state.tag);
     const container = document.getElementById('posts');
 
@@ -352,13 +353,13 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
           </div>
           <div class="pills">
             ${p.moved_from_tech ? '<span class="pill moved">Moved from Technical</span>' : ''}
-            <span class="pill">${esc(p.tag)}</span>
+            ${p.feed==='General'?'':'<span class="pill">'+esc(p.tag)+'</span>'}
           </div>
         </div>
         ${p.feed==='Q&A' ? '<span class="pill">'+statusOf(p)+'</span>' : ''}
         <h3><a style="color:inherit" href="#post-${esc(p.id)}">${esc(p.title)}</a></h3>
-        <p>${esc(p.body)}</p>
-        ${(p.subjects||[]).map(s=>`<span class="pill">${esc(s)}</span>`).join(' ')}
+        ${postBody(p.body,p===linkedPost)}
+        ${(p.feed==='General'?[]:p.subjects||[]).map(s=>`<span class="pill">${esc(s)}</span>`).join(' ')}
         ${communityEnabled && kinds[p.feed] ? reactionBar(p,uid) : ''}
 
 

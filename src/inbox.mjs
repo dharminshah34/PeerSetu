@@ -1,7 +1,7 @@
 import { avatarHTML, esc, timeAgo, toast } from './ui.mjs';
 import { supabase, state } from './core.mjs';
 
-export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessenger, setView }) {
+export function initInbox({ visitPost, loadData, refreshConnections, hydrateNetworkButtons, getMessenger, setView }) {
   // Notification inbox
   const inbox = document.getElementById('inbox');
   const bell = document.getElementById('bell');
@@ -50,6 +50,9 @@ export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessen
         refreshConnections();
         if (state.view === 'profile') hydrateNetworkButtons();
       })
+      .on('postgres_changes', {
+        event:'*', schema:'public', table:'post_alerts', filter:'recipient_id=eq.'+id
+      },()=>{ if (owner===id) refreshAlerts(); })
       .subscribe(status => {
         if (status === 'SUBSCRIBED' && owner === id) refreshAlerts();
       });
@@ -66,11 +69,14 @@ export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessen
   async function refreshAlerts() {
     if (!owner) return;
     const version = ++generation;
-    const [feed, unread] = await Promise.all([
+    const [feed, unread, activity, unseen] = await Promise.all([
       activeAlerts(supabase.from('notifications').select('*', { count: 'exact' }))
         .order('created_at', { ascending: false }).order('id').limit(pageSize),
       activeAlerts(supabase.from('notifications').select('id', { count: 'exact', head: true }))
-        .eq('is_read', false)
+        .eq('is_read', false),
+      supabase.from('post_alerts').select('*',{count:'exact'}).eq('recipient_id',owner)
+        .order('created_at',{ascending:false}).order('id').limit(pageSize),
+      supabase.from('post_alerts').select('id',{count:'exact',head:true}).eq('recipient_id',owner).eq('is_read',false)
     ]);
     if (version !== generation) return;
     if (feed.error || unread.error) {
@@ -79,17 +85,21 @@ export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessen
       bell.setAttribute('aria-label', 'Notifications unavailable');
       return;
     }
-    rows = feed.data;
+    const total=feed.count+(activity.count || 0);
+    const unreadCount=unread.count+(unseen.count || 0);
+    rows=[...feed.data,...(activity.data || [])].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at) || a.id.localeCompare(b.id)).slice(0,pageSize);
     const missing = [...new Set(rows.map(r => r.actor_id).filter(id => !state.profilesMap[id]))];
     if (missing.length) {
       const { data } = await supabase.from('profiles').select('id,full_name,avatar_url').in('id', missing);
       if (version !== generation) return;
       for (const p of data || []) state.profilesMap[p.id] ??= p;
     }
-    badge.hidden = readAll.hidden = !unread.count;
-    badge.textContent = unread.count > 99 ? '99+' : unread.count;
-    bell.setAttribute('aria-label', 'Notifications, ' + unread.count + ' unread');
+    badge.hidden = readAll.hidden = !unreadCount;
+    badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+    bell.setAttribute('aria-label', 'Notifications, ' + unreadCount + ' unread');
     const labels = {
+      reaction: 'reacted to your post.',
+      reply: 'replied to your post.',
       follow: 'started following you.',
       connection_request: 'sent you a connection request.',
       connection_accepted: 'accepted your connection request.',
@@ -100,7 +110,7 @@ export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessen
       return `<div class="alert-item ${r.is_read ? '' : 'fresh'}" data-row="${i}">
       ${avatarHTML(p)}
       <div><button class="alert-profile" data-op="profile"><strong>${esc(p.full_name || 'Member')}</strong>
-        ${labels[r.kind]}</button>
+        ${labels[r.kind]}${r.post_id?'<small class="alert-title">'+esc(state.posts.find(post=>post.id===r.post_id)?.title || 'View post')+'</small>':''}</button>
       <div class="alert-meta">${timeAgo(r.created_at)}
         ${r.is_read ? '' : '<button class="read-alert" data-op="read">Mark as read</button>'}</div>
       ${r.kind === 'connection_request' ? `<div class="alert-actions">
@@ -108,17 +118,20 @@ export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessen
         <button class="btn-ghost btn-sm" data-op="decline">Decline</button></div>` : ''}
       </div></div>`;
     }).join('') || '<div class="alert-item">No notifications yet.</div>';
-    if (rows.length < feed.count && rows.length >= pageSize)
+    if (rows.length < total && rows.length >= pageSize)
       listAlerts.insertAdjacentHTML('beforeend', '<button class="btn-ghost" data-op="more">Show more</button>');
   }
 
   async function markRead(row) {
     const id = owner;
-    let query = activeAlerts(supabase.from('notifications').update({ is_read: true })).eq('is_read', false);
-    if (row) query = query.eq('id', row.id);
-    const { error } = await query;
+    const tables=row?[row.post_id?'post_alerts':'notifications']:['notifications','post_alerts'];
+    const updates=await Promise.all(tables.map(table=>{
+      let query=supabase.from(table).update({is_read:true}).eq('recipient_id',id).eq('is_read',false);
+      if (table==='notifications') query=query.eq('active',true);
+      return row?query.eq('id',row.id):query;
+    }));
     if (owner !== id) return;
-    if (error) toast('Could not mark notifications as read.');
+    if (updates.some(r=>r.error)) toast('Could not mark notifications as read.');
     refreshAlerts();
   }
   readAll.onclick = () => markRead();
@@ -136,7 +149,13 @@ export function initInbox({ refreshConnections, hydrateNetworkButtons, getMessen
       if (!row.is_read) markRead(row);
       if (op === 'profile') {
         showAlerts(false);
-        if (row.kind === 'message') getMessenger().open(row.actor_id);
+        if (row.post_id) {
+          const uid=owner;
+          await loadData();
+          if (owner!==uid) return;
+          if (location.hash==='#post-'+row.post_id) visitPost();
+          else location.hash='post-'+row.post_id;
+        } else if (row.kind === 'message') getMessenger().open(row.actor_id);
         else setView('profile', row.actor_id);
       }
       return;

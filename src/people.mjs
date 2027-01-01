@@ -10,6 +10,17 @@ export const industries = {
   transport:'Transport & logistics'
 };
 
+export const industryLabel = code => Object.hasOwn(industries,code)?industries[code]:code || '';
+export function industryCode(text) {
+  const value=text.normalize('NFKC').trim().replace(/\s+/g,' ');
+  if (!value) return null;
+  if (value.length>60 || /[<>\p{Cc}]/u.test(value) || !/[\p{L}\p{N}]/u.test(value)) return false;
+  return Object.keys(industries).find(k=>[k,industries[k].toLowerCase()].includes(value.toLowerCase())) || value;
+}
+export function fillIndustries(list,profiles) {
+  const choices=new Set([...Object.values(industries),...Object.values(profiles).map(p=>industryLabel(p.industry_code)).filter(Boolean)]);
+  list.replaceChildren(...[...choices].sort().map(label=>new Option(label,label)));
+}
 const norm = s=>(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 function employment(row) {
   const d = parsePeriodString(row.period);
@@ -58,8 +69,8 @@ export function suggestPeople(state,options,hidden) {
     if (shared) signals.push([25,'Shared interest: '+shared]);
     else if (member.topic) signals.push([5,'Posted about '+member.topic]);
     const industry = member.person.industry_code;
-    if (industry===me.person.industry_code && Object.hasOwn(industries,industry))
-      signals.push([15,'Same industry: '+industries[industry]]);
+    if (industry && norm(industry)===norm(me.person.industry_code))
+      signals.push([15,'Same industry: '+industryLabel(industry)]);
     const count = options.network.mutual?.get(member.person.id);
     if (count>0) signals.push([5,count+' mutual connection'+(count===1?'':'s')]);
     if (member.exchange) signals.push([20,member.exchange]);

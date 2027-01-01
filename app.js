@@ -23,6 +23,8 @@ const { mountConnections, hydrateNetworkButtons, refreshConnections } = createNe
   refreshAlerts: (...args) => refreshAlerts(...args)
 });
 const { syncInbox, refreshAlerts, showAlerts } = initInbox({
+  visitPost,
+  loadData:()=>loadData(),
   refreshConnections,
   hydrateNetworkButtons,
   getMessenger: () => messenger,

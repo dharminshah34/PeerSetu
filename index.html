@@ -121,6 +121,7 @@
   </div>
 </div>
 
+<datalist id="industry-options"></datalist>
 <!-- Edit Profile Modal -->
 <div class="modal-bg" id="profile-edit-modal">
   <div class="modal">
@@ -130,7 +131,7 @@
       <button type="button" id="remove-photo" class="act" hidden>Remove photo</button></div>
     <div class="fg"><label for="ed-headline">Professional headline</label><input id="ed-headline" placeholder="e.g., Senior Financial Accountant • Controllership" /></div>
     <div class="fg"><label>Location</label><input id="ed-location" placeholder="e.g., Mumbai, India" /></div>
-    <div class="fg"><label for="ed-industry">Industry (public, optional)</label><select id="ed-industry"></select></div>
+    <div class="fg"><label for="ed-industry">Industry (public, optional)</label><input id="ed-industry" list="industry-options" maxlength="60" placeholder="Search or type a new industry" /></div>
     <div class="fg" id="ed-subjects"></div>
     <p class="muted-sm">These topics appear on your public profile and help people find you. Your private feed interests stay separate.</p>
     <div class="fg"><label>Credentials / Designations</label><input id="ed-credentials" placeholder="e.g., Chartered Accountant (CA)" /></div>
@@ -192,6 +193,7 @@
       <div class="fg"><label for="auth-email">Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
       <div class="fg"><label for="auth-pass">Password</label><input type="password" id="auth-pass" placeholder="Enter your password" autocomplete="current-password" /></div>
       <small id="password-rule" hidden>At least 8 characters, including an uppercase letter and a special character.</small>
+      <div class="fg" hidden><label for="login-code">Email code</label><input id="login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits"></div>
       <button class="act" id="forgot-password">Forgot password?</button>
       <p id="auth-status" role="status"></p>
       <div class="modal-actions">

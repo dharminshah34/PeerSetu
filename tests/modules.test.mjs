@@ -31,6 +31,30 @@ test('Discover keeps unrelated posts and breaks ties by publication then ID', ()
   assert.deepEqual(order([]),['0','1','2','3']);
 });
 
+
+
+test('reaction totals show each kind once, including for authors',()=>{
+  const p={feed:'Technical',id:'p',author_id:'author',peer_reactions:[
+    {user_id:'a',kind:'Educational'},{user_id:'b',kind:'Educational'},{user_id:'c',kind:'Practical'}]};
+  const summary=reactionBar(p,'a').split('</summary>')[0];
+  assert.equal(summary.match(/Educational/g).length,1);
+  assert.match(summary,/Educational 2/);
+  assert.match(summary,/Practical 1/);
+  assert.match(summary,/mine/);
+  assert.doesNotMatch(reactionBar(p,'author'),/button|mine/);
+  assert.equal(reactionBar({...p,peer_reactions:[]},'author'),'');
+});
+
+test('long and multiline previews expand safely and shared posts show in full',async()=>{
+  const {postBody}=await import('../src/preview.mjs');
+  assert.doesNotMatch(postBody('Short'),/Read more/);
+  const body='A'.repeat(500)+'<img src=x>';
+  assert.match(postBody(body),/Read more/);
+  assert.match(postBody('text\n'.repeat(8)),/Show less/);
+  assert.doesNotMatch(postBody(body),/<img/);
+  assert.doesNotMatch(postBody(body,true),/Read more/);
+});
+
 test('one participant across replies, reactions and saves, excluding the author', ()=>{
   const post = {feed:'Technical',author_id:'a',peer_reactions:[{user_id:'b',kind:'Interesting'}],
     post_replies:['a','b','b'].map(author_id=>({author_id}))};
@@ -60,7 +84,15 @@ const hooks = registerHooks({
 });
 const { state, options, profileFields } = await import('../src/core.mjs');
 const { initNavigation } = await import('../src/navigation.mjs');
-const {suggestPeople} = await import('../src/people.mjs');
+
+const {industryCode,industryLabel,suggestPeople} = await import('../src/people.mjs');
+test('industry values preserve known codes and allow custom labels',()=>{
+  assert.equal(industryCode('financial SERVICES'),'finance');
+  assert.equal(industryCode('  Aerospace   Engineering '),'Aerospace Engineering');
+  assert.equal(industryLabel('Aerospace'),'Aerospace');
+  assert.equal(industryCode(' '),null);
+  assert.equal(industryCode('<script>'),false);
+});
 const {educationRows,suggestions} = await import('../src/onboarding.mjs');
 const {importDocument} = await import('../src/import-document.mjs');
 hooks.deregister();

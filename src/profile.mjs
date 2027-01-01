@@ -5,7 +5,8 @@ import { buildPeriodPickerHTML, wirePresentToggles, readPeriodFromElement } from
 import { sortExperiencesByPeriod, limitWords } from './cv.mjs';
 import { reactionIcons } from './reactions.mjs';
 import { mountControls } from './controls.mjs';
-import { industries } from './people.mjs';
+import {postBody} from './preview.mjs';
+import {industryCode,industryLabel,fillIndustries} from './people.mjs';
 import { profileLink } from './links.mjs';
 
 export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
@@ -69,9 +70,9 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
       activityHTML = userPosts.length
         ? userPosts.map(p => `
           <div class="exp-item">
-            <div class="exp-period">${esc(p.feed)} • ${esc(p.tag)} • ${timeAgo(p.created_at)}</div>
+            <div class="exp-period">${esc(p.feed)}${p.feed==='General'?'':' • '+esc(p.tag)} • ${timeAgo(p.created_at)}</div>
             <div class="exp-role"><a style="color:inherit" href="#post-${esc(p.id)}">${esc(p.title)}</a></div>
-            <div class="exp-sum">${esc(p.body)}</div>
+            ${postBody(p.body)}
           </div>`).join('')
         : `<div class="muted-sm">No posts published yet.</div>`;
     } else {
@@ -119,7 +120,7 @@ ${isSelf ? `
         <div class="profile-meta">
           ${prof.location ? `<span>📍 ${esc(prof.location)}</span>` : ''}
           ${prof.credentials ? `<span>🎓 ${esc(prof.credentials)}</span>` : ''}
-          ${Object.hasOwn(industries,prof.industry_code) ? '<span>'+esc(industries[prof.industry_code])+'</span>' : ''}
+          ${prof.industry_code ? '<span>'+esc(industryLabel(prof.industry_code))+'</span>' : ''}
           <span>${userPosts.length} Posts</span>
         </div>
         ${(prof.public_subjects || []).map(s=>'<span class="pill">'+esc(s)+'</span>').join(' ')}
@@ -260,8 +261,8 @@ ${isSelf ? `
         document.getElementById('ed-credentials').value = prof.credentials || '';
         document.getElementById('ed-about').value = prof.about || '';
         const industry = document.getElementById('ed-industry');
-        industry.replaceChildren(new Option('Leave blank',''),...Object.entries(industries).map(([id,label])=>new Option(label,id)));
-        industry.value = prof.industry_code || '';
+        fillIndustries(document.getElementById('industry-options'),state.profilesMap);
+        industry.value=industryLabel(prof.industry_code);
         publicTopics = [...(prof.public_subjects || [])];
         pickSubjects('ed-subjects',publicTopics,'Public topics (optional, up to 5)');
         const photoInput = document.getElementById('ed-avatar-file');
@@ -436,13 +437,15 @@ ${isSelf ? `
     if (!requireAuth()) return;
     const full_name = document.getElementById('ed-name').value.trim();
     if (!full_name) return toast('Name cannot be empty.');
+    const industry_code=industryCode(document.getElementById('ed-industry').value);
+    if (industry_code===false) return toast('Enter a valid industry up to 60 characters.');
     const avatarUrl = await uploadAvatarIfNeeded(state.user.id);
     const updatePayload = {
       full_name,
       avatar_initials: initialsFrom(full_name),
       headline: document.getElementById('ed-headline').value.trim(),
       location: document.getElementById('ed-location').value.trim(),
-      industry_code: document.getElementById('ed-industry').value || null,
+      industry_code,
       public_subjects: publicTopics,
       credentials: document.getElementById('ed-credentials').value.trim(),
       about: limitWords(document.getElementById('ed-about').value.trim(), 50),

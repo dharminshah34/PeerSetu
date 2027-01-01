@@ -41,13 +41,17 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
 
   function setComposerLabels() {
     const question = document.getElementById('in-feed').value === 'Q&A';
+    const general = document.getElementById('in-feed').value==='General';
+    domain.parentElement.hidden=general;
+    domain.required=!general;
+    document.getElementById('post-subjects').hidden=general || !communityEnabled;
     const editing = !!state.editingPostId;
     document.getElementById('post-modal-title').textContent = question
       ? (editing ? 'Edit question' : 'Ask the community') : (editing ? 'Edit Post' : 'Create a Post');
     document.getElementById('btn-publish').textContent = editing ? 'Save Changes' : question ? 'Ask question' : 'Publish';
     document.querySelector('label[for="in-title"]').textContent = question ? 'Question' : 'Headline';
-    document.getElementById('in-title').placeholder = question ? 'What would you like help with?' : 'Share a concrete takeaway';
-    document.getElementById('in-body').placeholder = question ? 'Add context and what you have already tried' : 'Share examples, results or lessons learned';
+    document.getElementById('in-title').placeholder = question ? 'What would you like help with?' : general?'What’s new?':'Share a concrete takeaway';
+    document.getElementById('in-body').placeholder = question ? 'Add context and what you have already tried' : general?'Share a milestone, reflection or update':'Share examples, results or lessons learned';
   }
   document.getElementById('in-feed').onchange = setComposerLabels;
 
@@ -78,7 +82,8 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
 
   async function publishOrUpdatePost() {
     if (!requireAuth()) return;
-    const tag = domain.value==='__new__'?libraryName(custom.value,domainNames):domain.value;
+    const general=document.getElementById('in-feed').value==='General';
+    const tag = general?'General':domain.value==='__new__'?libraryName(custom.value,domainNames):domain.value;
     if (!tag && !custom.hidden) return toast('Enter a domain name of 2–60 characters.');
     if (!tag) return toast('Choose a domain before publishing.');
     const title = document.getElementById('in-title').value.trim();
@@ -93,7 +98,7 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     if (state.editingPostId) {
       const { error } = await supabase
         .from('posts')
-        .update({ tag, title, body, ...(communityEnabled ? {subjects:postSubjects} : {}) })
+        .update(general?{title,body}:{ tag, title, body, ...(communityEnabled ? {subjects:postSubjects} : {}) })
         .eq('id', state.editingPostId)
         .eq('author_id', state.user.id);
       btn.disabled = false;
@@ -106,7 +111,7 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
 
     const feed = document.getElementById('in-feed').value;
     const { error } = await supabase.from('posts').insert({
-      ...(communityEnabled ? {subjects:postSubjects} : {}),
+      ...(communityEnabled ? {subjects:general?[]:postSubjects} : {}),
       author_id: state.user.id,
       feed,
       tag,

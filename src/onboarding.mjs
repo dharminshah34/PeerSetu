@@ -1,6 +1,6 @@
 import {state, options, supabase} from './core.mjs';
 import {esc, fileToBase64, toast} from './ui.mjs';
-import {industries} from './people.mjs';
+import {industries,industryCode,industryLabel,fillIndustries} from './people.mjs';
 import {subjects} from '../community.mjs?v=four';
 import {rememberFeed} from './preferences.mjs';
 import {buildPeriodPickerHTML,readPeriodFromElement,wirePresentToggles} from './dates.mjs';
@@ -162,8 +162,7 @@ export function createOnboarding({loadData,pickSubjects}) {
       <p class="muted-sm">All fields are optional. Check any suggestions before saving. Saved details appear on your public profile.</p>
       <form id="setup-form">
       ${field('headline','Professional headline',existing.headline || suggested.headline)}
-      <label class="fg">Industry<select name="industry_code"><option value="">Leave blank</option>
-        ${Object.entries(industries).map(([k,label])=>`<option value="${k}" ${k===(existing.industry_code || suggested.industry)?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label class="fg">Industry<input list="industry-options" maxlength="60" name="industry_code" placeholder="Search or type a new industry" value="${esc(industryLabel(existing.industry_code || suggested.industry || clean(p.industry)))}"></label>
       ${field('location','Location',existing.location || p.location)}${field('credentials','Qualifications',existing.credentials || p.credentials)}
       <label class="fg">About (up to 50 words)<textarea name="about">${esc(clean(existing.about || p.about))}</textarea></label>
       <div id="roles"></div><button class="act" type="button" id="add-role">+ Experience</button>
@@ -174,6 +173,7 @@ export function createOnboarding({loadData,pickSubjects}) {
       <div class="modal-actions"><button type="button" class="btn-ghost" data-back>Back</button>
       <button type="button" class="btn-ghost" data-skip>Skip for now</button>
       <button class="btn">Save and continue</button></div></form>`);
+    fillIndustries(byId('industry-options'),state.profilesMap);
     const form=byId('setup-form'),status=form.querySelector('[role=status]');
     form.querySelector('[data-back]').onclick=start;
     function add(role,r={}) {
@@ -200,6 +200,8 @@ export function createOnboarding({loadData,pickSubjects}) {
       if (uid!==state.user?.id || form.dataset.busy) return;
       const values=el=>Object.fromEntries([...el.querySelectorAll(':scope > label [name]')].map(i=>[i.name,i.value.trim()]));
       const profile=values(form);
+      profile.industry_code=industryCode(profile.industry_code);
+      if (profile.industry_code===false) return status.textContent='Enter a valid industry up to 60 characters.';
       if (profile.about.split(/\s+/).length>50) return status.textContent='Please shorten About to 50 words.';
       const entries=[...form.querySelectorAll('[data-table]')].map(el=>({el,row:{...values(el),period:readPeriodFromElement(el,'setup')}}))
         .filter(x=>Object.values(x.row).some(Boolean));
