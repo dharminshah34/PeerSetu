@@ -4,14 +4,40 @@ import { state, communityEnabled, supabase, profileFields } from './core.mjs';
 import { createOnboarding } from './onboarding.mjs';
 import { syncAdmin } from './admin.mjs';
 import { restoreFeed } from './preferences.mjs';
-import { createCodeLogin } from './code-login.mjs';
-
 export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubjects }) {
   const setup = createOnboarding({loadData,pickSubjects});
-  // Enable only after the server hook and email template pass integration tests.
-  const emailLogin = new URLSearchParams(location.search).get('login')==='code';
-  const login=createCodeLogin(supabase);
-  const code=document.getElementById('login-code');
+  const code=document.getElementById('signup-code');
+  const resend=document.getElementById('resend-code');
+  let address='', generation=0;
+  function clearVerification() {
+    generation++;
+    address='';
+    code.value='';
+    code.parentElement.hidden=resend.hidden=true;
+  }
+  function showVerification(email) {
+    address=email;
+    state.authMode='verify';
+    for (const id of ['auth-pass','auth-email']) document.getElementById(id).parentElement.hidden=true;
+    for (const id of ['auth-mode-switch','signup-fields']) document.getElementById(id).style.display='none';
+    for (const id of ['forgot-password','password-rule']) document.getElementById(id).hidden=true;
+    document.getElementById('auth-title').textContent='Verify your email';
+    document.getElementById('auth-status').textContent='Enter the six-digit code sent to '+email+'. Already registered? Go back and sign in.';
+    document.getElementById('btn-submit-auth').textContent='Verify email';
+    document.getElementById('btn-close-auth').textContent='Back';
+    code.parentElement.hidden=resend.hidden=false;
+    code.focus();
+  }
+  resend.onclick=async()=>{
+    if (!address || resend.disabled) return;
+    const id=generation, status=document.getElementById('auth-status');
+    resend.disabled=true;
+    try {
+      const {error}=await supabase.auth.resend({type:'signup',email:address});
+      if(id===generation) status.textContent=error?'Wait a minute before requesting another code.':'Check your inbox for the latest code.';
+    } catch { if(id===generation) status.textContent='Could not send the code. Try again.'; }
+    finally {resend.disabled=false;}
+  };
 
   async function syncUser(session) {
     if (state.user?.id !== session?.user?.id) document.getElementById('search-panel').close();
@@ -53,9 +79,7 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
   }
 
   function openAuthModal(mode = 'signin') {
-    login.cancel();
-    code.value='';
-    code.parentElement.hidden=true;
+    clearVerification();
     const pass=document.getElementById('auth-pass');
     const signIn=mode==='signin', reset=mode==='reset', forgot=mode==='forgot';
     pass.value='';
@@ -75,9 +99,6 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     document.querySelectorAll('.auth-tab').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     document.getElementById('signup-fields').style.display = mode === 'signup' ? 'block' : 'none';
     document.getElementById('auth-modal').classList.add('open');
-    if (emailLogin && signIn) {
-      document.getElementById('auth-status').textContent='Email verification test. A code will follow your password.';
-    }
   }
 
   async function handleAuthSubmit() {
@@ -86,38 +107,25 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     const mode=state.authMode;
     const status=document.getElementById('auth-status');
     status.textContent='';
-    if (mode==='verify' || (mode==='signin' && emailLogin)) {
+    const id=generation;
+    if (mode==='verify') {
+      const token=code.value.trim();
+      if (!/^\d{6}$/.test(token)) return status.textContent='Enter the six digits from your email.';
       const submit=document.getElementById('btn-submit-auth');
-      if (submit.disabled) return;
+      if (submit.disabled || !address) return;
       submit.disabled=true;
       try {
-        if (mode==='signin') {
-          if (!email || !document.getElementById('auth-email').checkValidity() || !password)
-            return status.textContent='Enter your email and password.';
-          document.getElementById('auth-pass').value='';
-          if (!await login.start(email,password)) return;
-          state.authMode='verify';
-          for (const id of ['auth-pass','auth-email']) document.getElementById(id).parentElement.hidden=true;
-          document.getElementById('auth-mode-switch').style.display='none';
-          document.getElementById('forgot-password').hidden=true;
-          document.getElementById('auth-title').textContent='Check your email';
-          status.textContent='Enter the code sent to '+email+' within 5 minutes. Use Back to start again.';
-          submit.textContent='Verify and sign in';
-          document.getElementById('btn-close-auth').textContent='Back';
-          code.parentElement.hidden=false;
-          code.focus();
-        } else {
-          const session=await login.finish(code.value.trim());
-          if (!session) return;
-          code.value='';
-          state.authMode='signin';
-          document.getElementById('auth-modal').classList.remove('open');
-          await syncUser(session);
-          await loadData();
-        }
-      } catch (error) {
-        if (state.authMode===mode) status.textContent=error.message;
-      } finally { submit.disabled=false; }
+        const {data,error}=await supabase.auth.verifyOtp({email:address,token,type:'email'});
+        if (id!==generation) return;
+        if (error || !data?.session) return status.textContent='Invalid or expired code. Try again or request a new code.';
+        clearVerification();
+        setup.pending(data.session.user.id);
+        state.authMode='signin';
+        document.getElementById('auth-modal').classList.remove('open');
+        await syncUser(data.session);
+        await loadData();
+      } catch { if(id===generation) status.textContent='Connection failed. Please try again.'; }
+      finally {submit.disabled=false;}
       return;
     }
     if (mode!=='reset' && (!email || !document.getElementById('auth-email').checkValidity())) return status.textContent='Enter a valid email address.';
@@ -148,21 +156,17 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
       const fullName = document.getElementById('auth-name').value.trim();
       if (!fullName) { btn.disabled = false; return toast('Please enter your full name.'); }
 
-      const { data: authData, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name: fullName } }
-      });
-      btn.disabled = false;
-      if (error) return toast(error.message);
-
-      document.getElementById('auth-pass').value = '';
+      let authData;
+      try {
+        const result=await supabase.auth.signUp({email,password,options:{data:{full_name:fullName}}});
+        if (generation!==id) return;
+        if (result.error) return status.textContent=result.error.message;
+        authData=result.data;
+      } catch {return status.textContent='Connection failed. Please try again.';}
+      finally {btn.disabled=false;}
+      document.getElementById('auth-pass').value='';
+      if (!authData?.session) return showVerification(email);
       document.getElementById('auth-modal').classList.remove('open');
-      if (!authData?.session) {
-        if (authData?.user?.id) setup.pending(authData.user.id);
-        toast('Check your email to confirm your account, then sign in.');
-        return;
-      }
       setup.pending(authData.session.user.id);
       await syncUser(authData.session);
       await loadData();
@@ -171,6 +175,12 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
 
     const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
   btn.disabled = false;
+  if (error?.code==='email_not_confirmed' && generation===id) {
+    document.getElementById('auth-pass').value='';
+    showVerification(email);
+    document.getElementById('auth-status').textContent='Your registration is incomplete. Enter the code from your email or request a new one.';
+    return;
+  }
   if (error) return toast(error.message);
 
   if (authData?.session) {
@@ -198,8 +208,9 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
 
   document.getElementById('forgot-password').onclick=()=>openAuthModal('forgot');
   document.getElementById('btn-close-auth').onclick = async () => {
-    if (state.authMode==='forgot'||state.authMode==='verify') return openAuthModal('signin');
-    login.cancel();
+    if (state.authMode==='verify') return openAuthModal('signup');
+    if (state.authMode==='forgot') return openAuthModal('signin');
+    clearVerification();
     const reset=state.authMode==='reset';
     state.authMode='signin';
     document.getElementById('auth-pass').value='';

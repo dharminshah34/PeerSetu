@@ -193,7 +193,8 @@
       <div class="fg"><label for="auth-email">Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
       <div class="fg"><label for="auth-pass">Password</label><input type="password" id="auth-pass" placeholder="Enter your password" autocomplete="current-password" /></div>
       <small id="password-rule" hidden>At least 8 characters, including an uppercase letter and a special character.</small>
-      <div class="fg" hidden><label for="login-code">Email code</label><input id="login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits"></div>
+      <div class="fg" hidden><label for="signup-code">Email code</label><input id="signup-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits"></div>
+      <button class="act" id="resend-code" type="button" hidden>Send another code</button>
       <button class="act" id="forgot-password">Forgot password?</button>
       <p id="auth-status" role="status"></p>
       <div class="modal-actions">
@@ -275,6 +276,6 @@
   </form>
   </div>
 </section>
-<script type="module" src="app.js?v=code1"></script>
+<script type="module" src="app.js?v=signup4"></script>
 </body>
 </html>

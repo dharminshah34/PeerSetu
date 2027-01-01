@@ -2,7 +2,7 @@ import { communityEnabled, supabase, recoveryLink } from './src/core.mjs';
 import { createEducation } from './src/education.mjs';
 import { createFeed } from './src/feed.mjs';
 import { initProfile } from './src/profile.mjs';
-import { initAuth } from './src/auth.mjs?v=code1';
+import { initAuth } from './src/auth.mjs?v=signup4';
 import { createDataLoader } from './src/data.mjs';
 import { initNavigation } from './src/navigation.mjs';
 import { createNetwork } from './src/network.mjs';
