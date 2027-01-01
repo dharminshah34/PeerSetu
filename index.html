@@ -92,9 +92,7 @@
 
 <!-- Profile view -->
 <main class="profile-wrap" id="profile-view" style="display:none;">
-  <div class="profile-top-bar">
-    <button class="btn-ghost" id="btn-back-feed">← Back to Feeds</button>
-  </div>
+
   <div id="profile-content"></div>
 </main>
 
@@ -111,6 +109,7 @@
     </div>
     <div class="fg"><label for="in-tag">Domain</label>
       <select id="in-tag" required></select>
+      <input id="custom-domain" hidden maxlength="60" aria-label="New domain" placeholder="Enter a new domain">
     </div>
     <div id="post-subjects" class="fg" hidden></div>
     <div class="fg"><label for="in-title">Headline</label><input id="in-title" placeholder="Share a concrete takeaway or role..." /></div>
@@ -127,8 +126,9 @@
   <div class="modal">
     <h3>Edit Profile</h3>
     <div class="fg"><label>Full Name</label><input id="ed-name" /></div>
-    <div class="fg"><label>Profile Photo (max 2 MB)</label><input type="file" id="ed-avatar-file" accept="image/*" /></div>
-    <div class="fg"><label>Headline</label><input id="ed-headline" placeholder="e.g., Senior Financial Accountant • Controllership" /></div>
+    <div class="fg"><label>Profile Photo (max 2 MB)</label><input type="file" id="ed-avatar-file" accept="image/*" />
+      <button type="button" id="remove-photo" class="act" hidden>Remove photo</button></div>
+    <div class="fg"><label for="ed-headline">Professional headline</label><input id="ed-headline" placeholder="e.g., Senior Financial Accountant • Controllership" /></div>
     <div class="fg"><label>Location</label><input id="ed-location" placeholder="e.g., Mumbai, India" /></div>
     <div class="fg"><label for="ed-industry">Industry (public, optional)</label><select id="ed-industry"></select></div>
     <div class="fg" id="ed-subjects"></div>
@@ -153,25 +153,6 @@
     <div class="modal-actions">
       <button class="btn-ghost" id="btn-close-exp">Cancel</button>
       <button class="btn" id="btn-save-exp">Add Role</button>
-    </div>
-  </div>
-</div>
-
-<!-- Upload CV (PDF) Modal on Profile Page -->
-<div class="modal-bg" id="cv-modal">
-  <div class="modal" style="max-width:580px;">
-    <h3>Import Experience from CV (PDF)</h3>
-    <p class="muted-sm" style="margin-bottom:12px;">Upload a PDF resume for AI to extract <strong>Company</strong>, <strong>Profile / Role</strong>, and <strong>Period</strong>. Review and edit any row before saving.</p>
-    <div class="fg">
-      <label>Select CV (PDF, max 5 MB)</label>
-      <input type="file" id="cv-file" accept="application/pdf,.pdf" />
-    </div>
-    <div id="cv-status" class="muted-xs" style="margin-bottom:10px;"></div>
-    <div id="cv-parsed-list" class="cv-list"></div>
-    <div class="modal-actions">
-      <button class="btn-ghost" id="btn-add-cv-row" style="display:none;">+ Add Row</button>
-      <button class="btn-ghost" id="btn-close-cv">Cancel</button>
-      <button class="btn" id="btn-save-cv-exp" disabled>Save Roles to Profile</button>
     </div>
   </div>
 </div>
@@ -209,7 +190,10 @@
         <div class="fg"><label for="auth-name">Full Name</label><input id="auth-name" placeholder="Enter your full name" /></div>
       </div>
       <div class="fg"><label for="auth-email">Email</label><input type="email" id="auth-email" placeholder="you@company.com" /></div>
-      <div class="fg"><label for="auth-pass">Password</label><input type="password" id="auth-pass" placeholder="Min 6 characters" /></div>
+      <div class="fg"><label for="auth-pass">Password</label><input type="password" id="auth-pass" placeholder="Enter your password" autocomplete="current-password" /></div>
+      <small id="password-rule" hidden>At least 8 characters, including an uppercase letter and a special character.</small>
+      <button class="act" id="forgot-password">Forgot password?</button>
+      <p id="auth-status" role="status"></p>
       <div class="modal-actions">
         <button class="btn-ghost" id="btn-close-auth">Cancel</button>
         <button class="btn" id="btn-submit-auth">Continue</button>
@@ -289,6 +273,6 @@
   </form>
   </div>
 </section>
-<script type="module" src="app.js?v=signup2"></script>
+<script type="module" src="app.js?v=setup3"></script>
 </body>
 </html>

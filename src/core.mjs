@@ -6,6 +6,8 @@ const communityEnabled = true;
 
 const SUPABASE_URL = 'https://kprmurvdzmxajomiempw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_D5eQUn40clq0kPyU0OEi9Q_ysos_A71';
+// Capture the recovery callback before the client consumes the URL fragment.
+export const recoveryLink = typeof location!=='undefined' && new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 // Public profile reads must remain compatible with private verification fields.
 const profileFields = 'id,full_name,headline,avatar_initials,avatar_url,location,about,credentials,industry_code,public_subjects,verified_domain,created_at';

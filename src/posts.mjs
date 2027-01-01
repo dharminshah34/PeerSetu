@@ -1,3 +1,4 @@
+import {domainChoices,libraryName} from './catalog.mjs';
 import { toast } from './ui.mjs';
 import { domains, kinds } from '../community.mjs?v=four';
 import { state, communityEnabled, supabase, options } from './core.mjs';
@@ -5,12 +6,17 @@ import { state, communityEnabled, supabase, options } from './core.mjs';
 export function initPosts({ subjectPicker, requireAuth, loadData, setView, sharePost, recordPage }) {
   let postSubjects = [];
   const domain = document.getElementById('in-tag');
-  const domainNames = Object.keys(domains).sort();
+  const custom=document.getElementById('custom-domain');
+  let domainNames=[];
   function showSubjects() {
     if (communityEnabled) subjectPicker('post-subjects', postSubjects,
-      'Subjects (up to 3, first is primary)', null, null, domains[domain.value]?.split('|') || []);
+      'Subjects (up to 3, first is primary)', null, null, Object.hasOwn(domains,domain.value)?domains[domain.value].split('|'):[]);
   }
-  domain.onchange = showSubjects;
+  domain.onchange = () => {
+    custom.hidden=domain.value!=='__new__';
+    if (!custom.hidden) custom.focus();
+    showSubjects();
+  };
   const busy = new Set();
   const dialog = document.getElementById('report-post');
   const form = dialog.querySelector('form');
@@ -46,9 +52,12 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
   document.getElementById('in-feed').onchange = setComposerLabels;
 
   function openPostModal(editPost = null) {
+    domainNames=domainChoices(state.posts,Object.keys(domains));
+    custom.hidden=true;
+    custom.value='';
     const names = [...domainNames];
     if (editPost?.tag && !names.includes(editPost.tag)) names.push(editPost.tag);
-    domain.replaceChildren(new Option('Choose a domain', ''), ...names.map(name => new Option(name, name)));
+    domain.replaceChildren(new Option('Choose a domain', ''), ...names.map(name => new Option(name, name)), new Option('+ Add a domain','__new__'));
     domain.value = editPost?.tag || (domainNames.includes(state.tag) ? state.tag : '');
     postSubjects = [...(editPost?.subjects || [])];
     showSubjects();
@@ -69,7 +78,8 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
 
   async function publishOrUpdatePost() {
     if (!requireAuth()) return;
-    const tag = document.getElementById('in-tag').value;
+    const tag = domain.value==='__new__'?libraryName(custom.value,domainNames):domain.value;
+    if (!tag && !custom.hidden) return toast('Enter a domain name of 2–60 characters.');
     if (!tag) return toast('Choose a domain before publishing.');
     const title = document.getElementById('in-title').value.trim();
     const body = document.getElementById('in-body').value.trim();

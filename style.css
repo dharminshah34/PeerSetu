@@ -90,7 +90,16 @@ header { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,0.9
 
 /* Profile page */
 .profile-wrap { max-width: 860px; margin: 0 auto; padding: 20px 20px 64px; }
-.profile-top-bar { margin-bottom: 14px; }
+#auth-modal [hidden],#custom-domain[hidden] { display:none }
+.qa-reminder {display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.qa-reminder input[type=checkbox],.setup-period-picker input[type=checkbox] {width:16px;height:16px;margin:0;accent-color:var(--blue)}
+.file-zone {padding:16px;border:2px dashed var(--blue);border-radius:12px;background:#f4faf7}
+.file-zone small,#password-rule {color:#425952;line-height:1.5}
+#custom-domain {margin-top:8px}
+#auth-status:empty {display:none}
+#auth-status {font-size:14px;margin-top:10px}
+#onboarding .setup-period-picker select {padding:6px;min-width:0}
+@media(max-width:540px){#onboarding .setup-period-picker>div:first-child {grid-template-columns:1fr!important}}
 .profile-card { background: #fff; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 16px; }
 .profile-banner { height: 112px; background: linear-gradient(120deg, #075549 0%, #083f38 60%, #ffb342 100%); }
 .profile-body { padding: 0 22px 22px; }

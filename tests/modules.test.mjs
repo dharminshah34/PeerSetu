@@ -61,9 +61,17 @@ const hooks = registerHooks({
 const { state, options, profileFields } = await import('../src/core.mjs');
 const { initNavigation } = await import('../src/navigation.mjs');
 const {suggestPeople} = await import('../src/people.mjs');
-const {suggestions} = await import('../src/onboarding.mjs');
+const {educationRows,suggestions} = await import('../src/onboarding.mjs');
 const {importDocument} = await import('../src/import-document.mjs');
 hooks.deregister();
+
+test('CV review reads alternative education fields and missing education safely',()=>{
+  assert.deepEqual(educationRows({profile:{education:[{university:'ABC',qualification:'BCom',start_year:2019,end_year:2022}]}}),
+    [{institution:'ABC',degree:'BCom',period:'2019 – 2022'}]);
+  assert.deepEqual(educationRows({experiences:[]}),[]);
+  assert.deepEqual(educationRows({educations:[{institution:'ABC',degree:'MBA',period:'2023'}]}),
+    [{institution:'ABC',degree:'MBA',period:'2023'}]);
+});
 
 test('onboarding uses the current role and leaves uncertain industry blank',()=>{
   assert.deepEqual(suggestions({experiences:[{role_title:'Clerk',period:'2019'},

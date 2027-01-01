@@ -1,6 +1,6 @@
 import { toast, esc, avatarHTML, timeAgo } from './ui.mjs';
 import { state } from './core.mjs';
-import { profileLink, postLink } from './links.mjs';
+import { postLink } from './links.mjs';
 
 // Private messaging. A changed account or conversation invalidates pending reads.
 export function createMessenger(db, { mountConnections, openAuthModal, showAlerts, refreshAlerts, restorePage }) {
@@ -166,9 +166,10 @@ export function createMessenger(db, { mountConnections, openAuthModal, showAlert
     const mine = m.sender_id === me;
     const body = m.body.split('\n').map(line => {
       const id = line.match(/#post-([a-z0-9-]+)$/i)?.[1];
-      const member = line.match(/#profile\/([a-z0-9-]+)\/posts$/i)?.[1];
-      if (member && line === profileLink(member)) {
-        return '<a href="#profile/' + member + '/posts" data-shared>View shared profile ↗</a>';
+      const base=location.origin+location.pathname;
+      const hash=line.slice(base.length);
+      if (line.startsWith(base) && /^#(?:people\/[a-z0-9-]+-[a-f0-9]{12}|profile\/[a-z0-9-]+\/posts)$/i.test(hash)) {
+        return '<a href="'+hash+'" data-shared>View shared profile ↗</a>';
       }
       return id && line === postLink(id)
         ? '<a href="#post-' + id + '" data-shared>View shared post ↗</a>' : esc(line);

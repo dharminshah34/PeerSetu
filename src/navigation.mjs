@@ -1,3 +1,4 @@
+import {profilePath,resolveMember} from './links.mjs';
 import { toast } from './ui.mjs';
 import { kinds, questionStates } from '../community.mjs?v=four';
 import { options, state, DESC, TAGS } from './core.mjs';
@@ -20,14 +21,18 @@ export function initNavigation({ render }) {
   }
   function recordPage(replace=false) {
     const hash = state.view==='profile'
-      ? '#profile/'+encodeURIComponent(state.profileUserId)+'/'+profilePaths.get(state.profileTab)
+      ? profilePath(state.profileUserId,state.profilesMap[state.profileUserId]?.full_name,profilePaths.get(state.profileTab))
       : feedHash();
     if (hash!==location.hash) history[replace?'replaceState':'pushState']({feed:feedHash()},'',hash);
   }
   function restorePage() {
     if (location.hash.startsWith('#post-')) return visitPost();
     const [path,query] = location.hash.slice(1).split('?');
-    const [section,id,tab] = path.split('/');
+    let [section,id,tab] = path.split('/');
+    if (section==='people') {
+      section='profile';
+      id=resolveMember(id,state.profilesMap) || 'unavailable';
+    }
     const profile = section==='profile' && /^[\w-]+$/.test(id||'');
     const previous = profile ? history.state?.feed : null;
     const [feed,mode] = previous ? previous.slice(1).split('?')[0].split('/') : [section,id];
@@ -41,7 +46,7 @@ export function initNavigation({ render }) {
     const filters = kinds[state.tab] || questionStates;
     if (state.tab==='Q&A' && params.get('filter')==='Active') params.set('filter','Awaiting Solution');
     options.filter = filters.includes(params.get('filter')) ? params.get('filter') : '';
-    state.tag = TAGS.includes(params.get('tag')) ? params.get('tag') : 'All';
+    state.tag = (TAGS.includes(params.get('tag')) || state.posts.some(p=>p.tag && p.tag===params.get('tag'))) ? params.get('tag') : 'All';
     state.profileTab = fromPath(profilePaths,tab,'posts');
     setView(profile?'profile':'feed',profile?id:null,null,true);
   }
@@ -70,7 +75,7 @@ export function initNavigation({ render }) {
     setView('feed');
   };
 
-  document.getElementById('btn-back-feed').onclick = () => setView('feed');
+
 
   document.getElementById('user-pill').onclick = () => {
     if (!state.user) return;

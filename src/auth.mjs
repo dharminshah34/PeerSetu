@@ -1,3 +1,4 @@
+import {validPassword} from './password.mjs';
 import { initialsFrom, toast } from './ui.mjs';
 import { state, communityEnabled, supabase, profileFields } from './core.mjs';
 import { createOnboarding } from './onboarding.mjs';
@@ -21,7 +22,7 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
       state.profile = data;
     }
     updateAuthUI();
-    setup.resume(state.user?.id);
+    if (!state.user || state.authMode!=='reset') setup.resume(state.user?.id);
   }
 
   function updateAuthUI() {
@@ -47,9 +48,22 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
   }
 
   function openAuthModal(mode = 'signin') {
+    const pass=document.getElementById('auth-pass');
+    const signIn=mode==='signin', reset=mode==='reset', forgot=mode==='forgot';
+    pass.value='';
+    pass.autocomplete=signIn?'current-password':'new-password';
+    pass.placeholder=signIn?'Enter your password':'Choose a new password';
+    pass.parentElement.hidden=forgot;
+    document.getElementById('auth-email').parentElement.hidden=reset;
+    document.getElementById('auth-status').textContent='';
+    document.getElementById('forgot-password').hidden=!signIn;
+    document.getElementById('password-rule').hidden=signIn || forgot;
+    document.getElementById('btn-submit-auth').textContent=forgot?'Email reset link':reset?'Save password':'Continue';
+    document.getElementById('btn-close-auth').textContent=forgot?'Back':'Cancel';
     state.authMode = mode;
     setup.close();
-    document.getElementById('auth-title').textContent = mode==='signup' ? 'Join PeerSetu' : 'Sign in to PeerSetu';
+    document.getElementById('auth-mode-switch').style.display=reset || forgot?'none':'flex';
+    document.getElementById('auth-title').textContent = reset?'Choose a new password':forgot?'Reset your password':mode==='signup'?'Join PeerSetu':'Sign in to PeerSetu';
     document.querySelectorAll('.auth-tab').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     document.getElementById('signup-fields').style.display = mode === 'signup' ? 'block' : 'none';
     document.getElementById('auth-modal').classList.add('open');
@@ -58,10 +72,32 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
   async function handleAuthSubmit() {
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-pass').value;
-    if (!email || password.length < 6) return toast('Enter a valid email and 6+ character password.');
+    const mode=state.authMode;
+    const status=document.getElementById('auth-status');
+    status.textContent='';
+    if (mode!=='reset' && (!email || !document.getElementById('auth-email').checkValidity())) return status.textContent='Enter a valid email address.';
+    if (mode==='signin' && !password) return status.textContent='Enter your password.';
+    if ((mode==='signup'||mode==='reset') && !validPassword(password)) return status.textContent=document.getElementById('password-rule').textContent;
 
     const btn = document.getElementById('btn-submit-auth');
     btn.disabled = true;
+    if (mode==='forgot' || mode==='reset') {
+      try {
+        if (mode==='forgot') {
+          const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+          if (mode===state.authMode) status.textContent=error?'Unable to send the link. Try again later.':'If an account exists, check your email for a password reset link.';
+        } else {
+          const {error}=await supabase.auth.updateUser({password});
+          if (error) return status.textContent=error.message;
+          document.getElementById('auth-pass').value='';
+          state.authMode='signin';
+          document.getElementById('auth-modal').classList.remove('open');
+          toast('Password updated.');
+        }
+      } catch { status.textContent='Connection failed. Please try again.'; }
+      finally { btn.disabled=false; }
+      return;
+    }
 
     if (state.authMode === 'signup') {
       const fullName = document.getElementById('auth-name').value.trim();
@@ -115,8 +151,16 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     btn.onclick = () => openAuthModal(btn.dataset.mode);
   });
 
-  document.getElementById('btn-close-auth').onclick = () => document.getElementById('auth-modal').classList.remove('open');
+  document.getElementById('forgot-password').onclick=()=>openAuthModal('forgot');
+  document.getElementById('btn-close-auth').onclick = async () => {
+    if (state.authMode==='forgot') return openAuthModal('signin');
+    const reset=state.authMode==='reset';
+    state.authMode='signin';
+    document.getElementById('auth-pass').value='';
+    document.getElementById('auth-modal').classList.remove('open');
+    if (reset) await supabase.auth.signOut({scope:'local'});
+  };
   document.getElementById('btn-submit-auth').onclick = handleAuthSubmit;
 
-  return { requireAuth, updateAuthUI, openAuthModal, syncUser };
+  return { requireAuth, updateAuthUI, openAuthModal, syncUser, reopenSetup:setup.reopen, resetPassword:()=>openAuthModal('reset') };
 }

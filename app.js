@@ -1,8 +1,8 @@
-import { communityEnabled, supabase } from './src/core.mjs';
+import { communityEnabled, supabase, recoveryLink } from './src/core.mjs';
 import { createEducation } from './src/education.mjs';
 import { createFeed } from './src/feed.mjs';
 import { initProfile } from './src/profile.mjs';
-import { initAuth } from './src/auth.mjs?v=signup2';
+import { initAuth } from './src/auth.mjs?v=setup3';
 import { createDataLoader } from './src/data.mjs';
 import { initNavigation } from './src/navigation.mjs';
 import { createNetwork } from './src/network.mjs';
@@ -42,7 +42,7 @@ const { loadData } = createDataLoader({
 const { loadLocalEducations, saveQualification, saveLocalEducations } = createEducation({
   loadData
 });
-const { requireAuth, updateAuthUI, openAuthModal, syncUser } = initAuth({
+const { requireAuth, updateAuthUI, openAuthModal, syncUser, reopenSetup, resetPassword } = initAuth({
   syncInbox,
   getMessenger: () => messenger,
   loadData,
@@ -54,6 +54,7 @@ const { openShare, sharePost } = createSharing({
   getMessenger: () => messenger
 });
 const { renderProfilePage } = initProfile({
+  reopenSetup,
   pickSubjects: (...args)=>subjectPicker(...args),
   loadLocalEducations,
   mountConnections,
@@ -97,6 +98,11 @@ if (communityEnabled) {
 }
 
 const { data: { session } } = await supabase.auth.getSession();
+if (recoveryLink) {
+  history.replaceState(null,'',location.pathname);
+  if (session) resetPassword();
+  else openAuthModal('signin');
+}
 await syncUser(session);
 await loadData();
 if (location.hash) restorePage();

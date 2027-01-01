@@ -1,5 +1,6 @@
-import { esc, avatarHTML, timeAgo, verifiedBadgeHTML } from './ui.mjs';
-import { searchSubjects, kinds, topPosts, orderedReplies, questionStates, statusOf, activeVotes } from '../community.mjs?v=four';
+import {libraryName, keyOf} from './catalog.mjs';
+import { toast, esc, avatarHTML, timeAgo, verifiedBadgeHTML } from './ui.mjs';
+import { subjects, searchSubjects, kinds, topPosts, orderedReplies, questionStates, statusOf, activeVotes } from '../community.mjs?v=four';
 import { state, options, DESC, communityEnabled, TAGS, supabase } from './core.mjs';
 import { modes, rememberFeed, loadPeers } from './preferences.mjs';
 import { reactionBar } from './reactions.mjs';
@@ -55,18 +56,60 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
         : suggestions.filter(s=>!selected.includes(s));
       choices.innerHTML = list.map(s=>`<button type="button" data-topic="${esc(s)}">+ ${esc(s)}</button>`).join('') ||
         (term ? (available ? '<small>No other matching subjects with posts in this feed.</small>' :
-          '<small>No more matches. You can continue without this subject.</small>') : '');
-      if (id==='post-subjects' && term.length>=2 && term.length<=60 &&
-          !searchSubjects(term).some(s=>s.toLowerCase()===term.toLowerCase())) {
-        const suggest = document.createElement('button');
-        suggest.type='button';
-        suggest.textContent='Suggest '+term+' for review';
-        suggest.onclick=async ()=>{
-          suggest.disabled=true;
-          const {error}=await supabase.rpc('suggest_subject',{proposal:term});
-          suggest.textContent=error?'Could not submit. Check for duplicates or try later.':'Submitted for review';
+          '<small>No other matching subjects.</small>') : '');
+      if (!available && term && state.user) {
+        const name=libraryName(term,subjects);
+        if (!name || subjects.includes(name) || selected.some(s=>keyOf(s)===keyOf(name))) return;
+        const similar=document.createElement('button');
+        similar.type='button';
+        similar.textContent='Find similar topics with AI';
+        similar.onclick=async ()=>{
+          const owner=state.user.id;
+          similar.disabled=true;
+          similar.textContent='Checking the library…';
+          try {
+            const {data,error}=await supabase.functions.invoke('topic-match',{body:{name}});
+            if (owner!==state.user?.id || !similar.isConnected) return;
+            if (error || !Array.isArray(data?.matches)) throw Error();
+            const matches=[...new Set(data.matches)].filter(s=>subjects.includes(s) && !selected.includes(s) && !list.includes(s)).slice(0,3);
+            similar.textContent=matches.length?'Similar topics':'No other close matches';
+            for (const s of matches) {
+              const option=document.createElement('button');
+              option.type='button';
+              option.dataset.topic=s;
+              option.textContent='+ '+s;
+              choices.insertBefore(option,add);
+            }
+          } catch {
+            similar.textContent='Matching unavailable. You can still add this topic.';
+          }
         };
-        choices.append(suggest);
+        choices.append(similar);
+        const add=document.createElement('button');
+        add.type='button';
+        add.textContent='+ Add “'+name+'” to the shared library';
+        add.onclick=async ()=>{
+          if (id==='post-subjects' && selected.length>=3) return toast('Choose up to three subjects.');
+          if (id==='ed-subjects' && selected.length>=5) return toast('Choose up to five public topics.');
+          add.disabled=true;
+          const owner=state.user.id;
+          const {data,error}=await supabase.rpc('add_library_subject',{proposal:name});
+          if (owner!==state.user?.id || !add.isConnected) return;
+          if (error || !data) {
+            add.disabled=false;
+            return toast('Could not add this topic. Check the name or try again later.');
+          }
+          if (!subjects.includes(data)) subjects.push(data);
+          if ((id==='post-subjects' && selected.length>=3) || (id==='ed-subjects' && selected.length>=5)) {
+            draw();
+            return toast('Topic added to the library. Remove another selection to use it.');
+          }
+          if (!selected.includes(data)) selected.push(data);
+          input.value='';
+          draw();
+          save?.();
+        };
+        choices.append(add);
       }
     };
     input.oninput = draw;
@@ -149,7 +192,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
       const reminderKey = 'peersetu:unanswered:'+state.user.id;
       const unanswered = feedPosts.filter(p=>p.author_id===state.user.id && statusOf(p)==='Unanswered');
       const reminders = document.createElement('div');
-      reminders.innerHTML = '<label><input type="checkbox"> Remind me here about my unanswered questions</label><div></div>';
+      reminders.innerHTML = '<label class="qa-reminder"><input type="checkbox"> Show my unanswered questions here</label><div></div>';
       const check = reminders.querySelector('input');
       try { check.checked = localStorage.getItem(reminderKey)==='yes'; } catch {}
       const showReminders = ()=>{
@@ -163,7 +206,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
         showReminders();
       };
       showReminders();
-      feedback.append(reminders);
+      if (unanswered.length) feedback.append(reminders);
       if (!hiddenQuestions.has(key)) {
         try { hiddenQuestions.set(key,new Set(JSON.parse(localStorage.getItem(key) || '[]'))); }
         catch { hiddenQuestions.set(key,new Set()); }
@@ -229,7 +272,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
           activeVotes(p).some(v=>v.kind===options.filter))));
     }
     if (!feedPosts.some(p=>p.tag===state.tag)) state.tag = 'All';
-    document.getElementById('tags').innerHTML = TAGS.map(g => {
+    document.getElementById('tags').innerHTML = [...new Set([...TAGS,...feedPosts.map(p=>p.tag).filter(Boolean)])].map(g => {
       const count = feedPosts.filter(p => g === 'All' || p.tag === g).length;
       if (!count && g !== 'All') return '';
       return `<button class="tag-btn ${state.tag === g ? 'active' : ''}" data-tag="${esc(g)}">

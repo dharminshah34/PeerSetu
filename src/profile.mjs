@@ -1,17 +1,27 @@
-import { esc, timeAgo, avatarHTML, verifiedBadgeHTML, toast, fileToDataUrl, initialsFrom, fileToBase64 } from './ui.mjs';
+import { esc, timeAgo, avatarHTML, verifiedBadgeHTML, toast, fileToDataUrl, initialsFrom } from './ui.mjs';
 import { activeVotes } from '../community.mjs?v=four';
 import { supabase, state } from './core.mjs';
 import { buildPeriodPickerHTML, wirePresentToggles, readPeriodFromElement } from './dates.mjs';
-import { sortExperiencesByPeriod, limitWords, collectCVRowsFromDOM, renderParsedCVRows } from './cv.mjs';
+import { sortExperiencesByPeriod, limitWords } from './cv.mjs';
 import { reactionIcons } from './reactions.mjs';
 import { mountControls } from './controls.mjs';
 import { industries } from './people.mjs';
 import { profileLink } from './links.mjs';
 
-export function initProfile({ pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
+export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
   let publicTopics = [];
   let pendingAvatarDataUrl = '';
   let pendingAvatarFile = null;
+  let removePhoto=false;
+  const removeButton=document.getElementById('remove-photo');
+  const hasPhoto=()=>Boolean(state.profile?.avatar_url || localStorage.getItem('peersetu_avatar_'+state.user?.id));
+  removeButton.onclick=()=>{
+    removePhoto=!removePhoto;
+    document.getElementById('ed-avatar-file').value='';
+    pendingAvatarFile=null;
+    pendingAvatarDataUrl='';
+    removeButton.textContent=removePhoto?'Undo photo removal':'Remove photo';
+  };
 
   async function uploadAvatarIfNeeded(userId) {
     if (!pendingAvatarFile && !pendingAvatarDataUrl) return null;
@@ -84,13 +94,13 @@ export function initProfile({ pickSubjects, loadLocalEducations, mountConnection
           <div id="profile-avatar-click" style="position:relative;display:inline-block;${isSelf ? 'cursor:pointer;' : ''}" ${isSelf ? 'title="Click to change photo"' : ''}>
             ${avatarHTML(prof, 'profile-avatar-lg')}
             ${isSelf ? `
-              <input type="file" id="direct-avatar-input" accept="image/*" style="display:none;" />
               <span style="position:absolute;bottom:4px;right:4px;background:#0f172a;color:#fff;font-size:11px;padding:3px 6px;border-radius:999px;border:2px solid #fff;">✎</span>
             ` : ''}
           </div>
        <div class="profile-cta-row">
   <button class="btn-ghost btn-sm" id="share-profile">Share profile</button>
 ${isSelf ? `
+  <button class="btn-ghost btn-sm" id="resume-setup">Profile setup & CV</button>
   <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
   <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : `
   <span id="profile-net-actions" data-target-id="${esc(prof.id)}" data-target-name="${esc(prof.full_name || 'Member')}" style="display:inline-flex;gap:6px;align-items:center;">
@@ -135,7 +145,7 @@ ${isSelf ? `
         <h3>Experience & Roles</h3>
         ${isSelf ? `
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn-ghost btn-sm" id="btn-open-cv">Upload CV (PDF)</button>
+
             <button class="btn-ghost btn-sm" id="btn-open-exp">+ Add Role</button>
           </div>` : ''}
       </div>
@@ -154,7 +164,7 @@ ${isSelf ? `
               </div>` : ''}
           </div>
           ${e.summary ? `<div class="exp-sum">${esc(e.summary)}</div>` : ''}
-        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add your current and past roles or upload a PDF CV to auto-fill.' : 'No experience entries added yet.'}</div>`}
+        </div>`).join('') : `<div class="muted-sm">${isSelf ? 'Add roles here or import experience and education in Profile setup.' : 'No experience entries added yet.'}</div>`}
     </div>
 
     <div class="sec-card">
@@ -239,6 +249,9 @@ ${isSelf ? `
     }
    if (isSelf) {
       document.getElementById('btn-open-edit-profile').onclick = () => {
+        removePhoto=false;
+        removeButton.hidden=!hasPhoto();
+        removeButton.textContent='Remove photo';
         pendingAvatarFile = null;
         pendingAvatarDataUrl = '';
         document.getElementById('ed-name').value = prof.full_name || '';
@@ -256,28 +269,19 @@ ${isSelf ? `
         document.getElementById('profile-edit-modal').classList.add('open');
       };
   }
-      document.getElementById('share-profile').onclick = () => openShare(profileLink(targetId), 'Profile');
+      document.getElementById('share-profile').onclick = () => openShare(profileLink(targetId,prof.full_name), 'Profile');
       const avatarWrap = document.getElementById('profile-avatar-click');
-      const directInput = document.getElementById('direct-avatar-input');
-      if (avatarWrap && directInput) {
-        avatarWrap.onclick = () => directInput.click();
-        directInput.onchange = async e => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          if (file.size > 2 * 1024 * 1024) return toast('Photo must be under 2 MB.');
-          pendingAvatarFile = file;
-          pendingAvatarDataUrl = await fileToDataUrl(file);
-          const avatarUrl = await uploadAvatarIfNeeded(state.user.id);
-          if (avatarUrl) {
-            const { error } = await supabase.from('profiles').update({ avatar_url: avatarUrl }).eq('id', state.user.id);
-            if (error) return toast(error.message);
-          }
-          pendingAvatarFile = null;
-          pendingAvatarDataUrl = '';
-          toast('Profile photo updated!');
-          await loadData();
+      if (isSelf && avatarWrap) {
+        avatarWrap.setAttribute('role','button');
+        avatarWrap.tabIndex=0;
+        avatarWrap.setAttribute('aria-label','Edit profile photo');
+        avatarWrap.onclick=()=>document.getElementById('btn-open-edit-profile').click();
+        avatarWrap.onkeydown=e=>{
+          if (e.key==='Enter' || e.key===' ') { e.preventDefault(); avatarWrap.click(); }
         };
-     } const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+      }
+    const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+    if (isSelf) bindClick('resume-setup', reopenSetup);
 
     bindClick('btn-open-exp', () => {
       state.editingExpId = null;
@@ -293,14 +297,18 @@ ${isSelf ? `
       document.getElementById('exp-modal').classList.add('open');
     });
 
-    bindClick('btn-open-cv', () => {
-      document.getElementById('cv-file').value = '';
-      document.getElementById('cv-status').textContent = '';
-      document.getElementById('cv-parsed-list').innerHTML = '';
-      document.getElementById('btn-add-cv-row').style.display = 'none';
-      document.getElementById('btn-save-cv-exp').disabled = true;
-      document.getElementById('cv-modal').classList.add('open');
-    });
+    if (isSelf) {
+      bindClick('resume-setup', reopenSetup);
+      bindClick('remove-photo', async () => {
+        if (state.user?.id!==prof.id || !confirm('Remove your profile photo and show initials instead?')) return;
+        const {error}=await supabase.from('profiles').update({avatar_url:null}).eq('id',prof.id).select('id').single();
+        if (error) return toast('Could not remove your photo.');
+        localStorage.removeItem('peersetu_avatar_'+prof.id);
+        pendingAvatarFile=null;
+        pendingAvatarDataUrl='';
+        await loadData();
+      });
+    }
 
     bindClick('btn-open-verify', () => {
       document.getElementById('ver-email').value = '';
@@ -416,8 +424,11 @@ ${isSelf ? `
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) return toast('Photo must be under 2 MB.');
+    removePhoto=false;
+    removeButton.textContent='Remove photo';
     pendingAvatarFile = file;
-    pendingAvatarDataUrl = await fileToDataUrl(file);
+    const preview = await fileToDataUrl(file);
+    if (file===pendingAvatarFile) pendingAvatarDataUrl=preview;
   });
 
   document.getElementById('btn-close-profile-edit').onclick = () => document.getElementById('profile-edit-modal').classList.remove('open');
@@ -436,7 +447,8 @@ ${isSelf ? `
       credentials: document.getElementById('ed-credentials').value.trim(),
       about: limitWords(document.getElementById('ed-about').value.trim(), 50),
     };
-    if (avatarUrl) updatePayload.avatar_url = avatarUrl;
+    if (removePhoto) updatePayload.avatar_url=null;
+    else if (avatarUrl) updatePayload.avatar_url = avatarUrl;
 
     const { error } = await supabase
       .from('profiles')
@@ -449,6 +461,7 @@ ${isSelf ? `
     } else if (error) {
       return toast(error.message);
     }
+    if (removePhoto) localStorage.removeItem('peersetu_avatar_'+state.user.id);
     pendingAvatarFile = null;
     pendingAvatarDataUrl = '';
     document.getElementById('profile-edit-modal').classList.remove('open');
@@ -489,80 +502,6 @@ ${isSelf ? `
     if (error) return toast(error.message);
     document.getElementById('exp-modal').classList.remove('open');
     toast('Experience added.');
-    await loadData();
-  };
-
-  document.getElementById('btn-close-cv').onclick = () => document.getElementById('cv-modal').classList.remove('open');
-
-  document.getElementById('btn-add-cv-row').onclick = () => {
-    const rows = collectCVRowsFromDOM();
-    rows.push({ organization: '', role_title: '', period: '', summary: '' });
-    renderParsedCVRows(rows);
-  };
-
-  document.getElementById('cv-file').onchange = async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      return toast('Please upload a PDF file.');
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      return toast('PDF must be under 5 MB.');
-    }
-
-    const statusEl = document.getElementById('cv-status');
-    statusEl.textContent = 'Analyzing PDF with AI...';
-    document.getElementById('btn-save-cv-exp').disabled = true;
-
-    try {
-      const pdfBase64 = await fileToBase64(file);
-      const { data, error } = await supabase.functions.invoke('parse-cv', {
-        body: { pdfBase64 }
-      });
-      if (error) throw new Error(error.message);
-      if (data?.error) throw new Error(data.error);
-
-      const parsed = Array.isArray(data?.experiences) && data.experiences.length
-        ? data.experiences
-        : [{ organization: '', role_title: '', period: '', summary: '' }];
-
-      renderParsedCVRows(parsed);
-      document.getElementById('btn-add-cv-row').style.display = 'inline-block';
-      statusEl.textContent = `Extracted ${parsed.length} role(s). Review Company, Profile, and Period below before saving.`;
-    } catch (err) {
-      statusEl.textContent = 'AI extraction failed—add rows manually below.';
-      renderParsedCVRows([{ organization: '', role_title: '', period: '', summary: '' }]);
-      document.getElementById('btn-add-cv-row').style.display = 'inline-block';
-      toast('CV parse error: ' + err.message);
-    }
-  };
-
-  document.getElementById('btn-save-cv-exp').onclick = async () => {
-    if (!requireAuth()) return;
-    const rows = collectCVRowsFromDOM().filter(r => r.organization && r.role_title && r.period);
-    if (!rows.length) {
-      return toast('Fill in Company, Profile/Role, and Period for at least one entry.');
-    }
-
-    const btn = document.getElementById('btn-save-cv-exp');
-    btn.disabled = true;
-    const payload = rows.map(r => ({
-      profile_id: state.user.id,
-      organization: r.organization,
-      role_title: r.role_title,
-      period: r.period,
-      summary: r.summary
-    }));
-
-    const { error } = await supabase.from('profile_experiences').insert(payload);
-    btn.disabled = false;
-    if (error) return toast(error.message);
-
-    document.getElementById('cv-modal').classList.remove('open');
-    document.getElementById('cv-file').value = '';
-    document.getElementById('cv-parsed-list').innerHTML = '';
-    document.getElementById('cv-status').textContent = '';
-    toast(`Saved ${rows.length} role(s) from CV!`);
     await loadData();
   };
 
