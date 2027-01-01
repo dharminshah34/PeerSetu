@@ -4,9 +4,14 @@ import { state, communityEnabled, supabase, profileFields } from './core.mjs';
 import { createOnboarding } from './onboarding.mjs';
 import { syncAdmin } from './admin.mjs';
 import { restoreFeed } from './preferences.mjs';
+import { createCodeLogin } from './code-login.mjs';
 
 export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubjects }) {
   const setup = createOnboarding({loadData,pickSubjects});
+  // Enable only after the server hook and email template pass integration tests.
+  const emailLogin = new URLSearchParams(location.search).get('login')==='code';
+  const login=createCodeLogin(supabase);
+  const code=document.getElementById('login-code');
 
   async function syncUser(session) {
     if (state.user?.id !== session?.user?.id) document.getElementById('search-panel').close();
@@ -48,6 +53,9 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
   }
 
   function openAuthModal(mode = 'signin') {
+    login.cancel();
+    code.value='';
+    code.parentElement.hidden=true;
     const pass=document.getElementById('auth-pass');
     const signIn=mode==='signin', reset=mode==='reset', forgot=mode==='forgot';
     pass.value='';
@@ -67,6 +75,9 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     document.querySelectorAll('.auth-tab').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     document.getElementById('signup-fields').style.display = mode === 'signup' ? 'block' : 'none';
     document.getElementById('auth-modal').classList.add('open');
+    if (emailLogin && signIn) {
+      document.getElementById('auth-status').textContent='Email verification test. A code will follow your password.';
+    }
   }
 
   async function handleAuthSubmit() {
@@ -75,6 +86,40 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     const mode=state.authMode;
     const status=document.getElementById('auth-status');
     status.textContent='';
+    if (mode==='verify' || (mode==='signin' && emailLogin)) {
+      const submit=document.getElementById('btn-submit-auth');
+      if (submit.disabled) return;
+      submit.disabled=true;
+      try {
+        if (mode==='signin') {
+          if (!email || !document.getElementById('auth-email').checkValidity() || !password)
+            return status.textContent='Enter your email and password.';
+          document.getElementById('auth-pass').value='';
+          if (!await login.start(email,password)) return;
+          state.authMode='verify';
+          for (const id of ['auth-pass','auth-email']) document.getElementById(id).parentElement.hidden=true;
+          document.getElementById('auth-mode-switch').style.display='none';
+          document.getElementById('forgot-password').hidden=true;
+          document.getElementById('auth-title').textContent='Check your email';
+          status.textContent='Enter the code sent to '+email+' within 5 minutes. Use Back to start again.';
+          submit.textContent='Verify and sign in';
+          document.getElementById('btn-close-auth').textContent='Back';
+          code.parentElement.hidden=false;
+          code.focus();
+        } else {
+          const session=await login.finish(code.value.trim());
+          if (!session) return;
+          code.value='';
+          state.authMode='signin';
+          document.getElementById('auth-modal').classList.remove('open');
+          await syncUser(session);
+          await loadData();
+        }
+      } catch (error) {
+        if (state.authMode===mode) status.textContent=error.message;
+      } finally { submit.disabled=false; }
+      return;
+    }
     if (mode!=='reset' && (!email || !document.getElementById('auth-email').checkValidity())) return status.textContent='Enter a valid email address.';
     if (mode==='signin' && !password) return status.textContent='Enter your password.';
     if ((mode==='signup'||mode==='reset') && !validPassword(password)) return status.textContent=document.getElementById('password-rule').textContent;
@@ -153,7 +198,8 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
 
   document.getElementById('forgot-password').onclick=()=>openAuthModal('forgot');
   document.getElementById('btn-close-auth').onclick = async () => {
-    if (state.authMode==='forgot') return openAuthModal('signin');
+    if (state.authMode==='forgot'||state.authMode==='verify') return openAuthModal('signin');
+    login.cancel();
     const reset=state.authMode==='reset';
     state.authMode='signin';
     document.getElementById('auth-pass').value='';
