@@ -397,6 +397,7 @@ span.result-title {cursor:default}
 .recognition-counts {display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;padding-top:10px;border-top:1px solid #d4e4da;font-size:.83rem;color:var(--sub)}
 .recognition-counts b {color:var(--blue);margin-left:4px}
 .profile-activity .subtabs {margin-bottom:0}
+.activity-filter {width:auto;max-width:60%;padding:6px 10px;border-color:var(--border);background:white;color:var(--blue);font-weight:600}
 .activity-row {display:block;padding:12px 0;color:var(--text);text-decoration:none;scroll-margin-top:110px}
 .activity-row + .activity-row {border-top:1px solid var(--border)}
 .activity-meta {display:flex;gap:8px;align-items:center;color:var(--muted);font-size:.76rem;white-space:nowrap}

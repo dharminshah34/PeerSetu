@@ -105,7 +105,8 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
       .sort((a,b)=>Date.parse(b.post_bookmarks[0].saved_at)-Date.parse(a.post_bookmarks[0].saved_at)) : [];
     const ownPosts = state.profileTab==='posts';
     const saved = state.profileTab==='saved';
-    const items = ownPosts ? userPosts : saved ? savedPosts : upvotedPosts;
+    const previousFilter = container.querySelector('.activity-filter');
+    const activityGroups = {posts:userPosts, saved:savedPosts, upvoted:upvotedPosts};
     const empty = ownPosts ? 'No posts published yet.' : saved ? 'Use Save on a post to find it here later.' : 'No reactions yet.';
     const previewSize = 2;
     function activityRow(p) {
@@ -165,14 +166,19 @@ ${isSelf ? `
     </div>
 
     <div class="sec-card profile-activity">
-      <div class="sec-hdr"><h3>Activity</h3></div>
+      <div class="sec-hdr"><h3>Activity</h3>
+        <select class="activity-filter" data-profile="${esc(prof.id)}" aria-label="Filter activity by section">
+          <option value="">All sections</option>
+          <option>Technical</option><option>Q&amp;A</option><option>General</option>
+        </select>
+      </div>
       <div class="subtabs">
         <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
         ${isSelf ? `<button class="subtab ${state.profileTab==='saved'?'active':''}" data-ptab="saved">Saved Posts (${savedPosts.length})</button>` : ''}
         <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Reacted to (${upvotedPosts.length})</button>
       </div>
-      <div id="activity-list">${items.length ? items.slice(0,previewSize).map(activityRow).join('') : '<div class="muted-sm">'+empty+'</div>'}</div>
-      ${items.length>previewSize ? '<button class="activity-toggle" aria-controls="activity-list" aria-expanded="false">More activity</button>' : ''}
+      <div id="activity-list" aria-live="polite"></div>
+      <button class="activity-toggle" aria-controls="activity-list" aria-expanded="false" hidden>More activity</button>
     </div>
 
     ${state.user ? '<section id="my-connections" class="sec-card"></section>' : ''}
@@ -454,12 +460,29 @@ ${isSelf ? `
     }
 
     const toggle = container.querySelector('.activity-toggle');
-    if (toggle) toggle.onclick = () => {
-      const list = container.querySelector('#activity-list');
-      const expand = toggle.getAttribute('aria-expanded')==='false';
-      list.innerHTML = (expand ? items : items.slice(0,previewSize)).map(activityRow).join('');
+    const filter = container.querySelector('.activity-filter');
+    const list = container.querySelector('#activity-list');
+    if (previousFilter?.dataset.profile===prof.id) filter.value=previousFilter.value;
+    function renderActivity(expand=false) {
+      const section = filter.value;
+      const selectPosts = posts => section ? posts.filter(p=>p.feed===section) : posts;
+      container.querySelectorAll('[data-ptab]').forEach(btn=>{
+        const count=selectPosts(activityGroups[btn.dataset.ptab]).length;
+        btn.textContent=btn.textContent.replace(/\(\d+\)$/, '('+count+')');
+      });
+      const items = selectPosts(activityGroups[state.profileTab] || []);
+      const message = section ? 'No activity in '+section+' for this tab.' : empty;
+      list.innerHTML = items.length ? (expand ? items : items.slice(0,previewSize)).map(activityRow).join('')
+        : '<div class="muted-sm">'+esc(message)+'</div>';
+      toggle.hidden = items.length<=previewSize;
       toggle.setAttribute('aria-expanded', String(expand));
       toggle.textContent = expand ? 'Show less' : 'More activity';
+    }
+    filter.onchange = () => renderActivity();
+    renderActivity();
+    toggle.onclick = () => {
+      const expand = toggle.getAttribute('aria-expanded')==='false';
+      renderActivity(expand);
       if (expand) list.children[previewSize].focus({preventScroll:true});
       else toggle.scrollIntoView({block:'nearest'});
     };
