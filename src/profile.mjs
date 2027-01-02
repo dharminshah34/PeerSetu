@@ -9,6 +9,7 @@ import { mountControls } from './controls.mjs';
 import {postBody} from './preview.mjs';
 import {displayHeadline,groupRoles,industryCode,industryLabel,fillIndustries,possibleDuplicate} from './people.mjs';
 import { profileLink } from './links.mjs';
+import {removeCompany} from './remove-company.mjs';
 
 export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
   let publicTopics = [];
@@ -93,6 +94,7 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
     const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id) ||
       activeVotes(p).some(v=>v.user_id===prof.id));
     const exps = sortExperiencesByPeriod(state.experiences.filter(e => e.profile_id === prof.id));
+    const companies=groupRoles(exps);
     const headline=displayHeadline(prof);
     const badge=state.badges?.get(prof.id);
     const verified=verifiedWork(badge);
@@ -189,11 +191,14 @@ ${isSelf ? `
             <button class="btn-ghost btn-sm" id="btn-open-exp">+ Add Role</button>
           </div>` : ''}
       </div>
-      ${exps.length ? groupRoles(exps).map(company => `
+      ${exps.length ? companies.map((company,index) => `
         <section class="company-history">
           <div class="company-heading"><div><strong>${esc(company.name)}</strong>
             ${company.roles.length>1 && company.duration ? '<div class="exp-period">'+company.duration+'</div>':''}</div>
-            ${isSelf ? '<button class="read-alert" data-add-role="'+esc(company.name)+'">+ Add role here</button>':''}
+            ${isSelf ? `<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+              <button class="read-alert" data-add-role="${esc(company.name)}">+ Add role here</button>
+              <button type="button" class="link-del" data-remove-company="${index}">Remove company</button>
+            </div>`:''}
           </div>
           <div class="role-history">
           ${company.roles.map(e => `
@@ -324,6 +329,20 @@ ${isSelf ? `
     const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
     if (isSelf) bindClick('resume-setup', reopenSetup);
 
+    if(isSelf) container.querySelectorAll('[data-remove-company]').forEach(button=>{
+      button.onclick=async()=>{
+        if(state.user?.id!==prof.id || button.disabled)return;
+        button.disabled=true;
+        try {
+          const message=await removeCompany(supabase,prof.id,companies[button.dataset.removeCompany],text=>confirm(text));
+          if(message && state.user?.id===prof.id){
+            toast(message);
+            await loadData();
+          }
+        } catch {toast('Could not confirm removal. Refresh your profile to check.');}
+        finally {button.disabled=false;}
+      };
+    });
     if(isSelf) container.querySelectorAll('[data-add-role]').forEach(button=>{
       button.onclick=()=>{
         document.getElementById('btn-open-exp').click();
