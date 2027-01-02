@@ -145,6 +145,7 @@ ${isSelf ? `
     <button class="btn-ghost btn-sm" id="btn-msg-user" data-id="${esc(prof.id)}" data-name="${esc(prof.full_name || 'Member')}">Message</button>
   </span>`}
   ${isSelf ? '' : '<div data-member-controls></div>'}
+  ${state.user && !isSelf ? '<button class="btn-ghost btn-sm" data-report-profile>Report profile</button>' : ''}
 </div>
         </div>
         <div class="profile-name">
@@ -275,6 +276,37 @@ ${isSelf ? `
       const viewer = state.user.id;
       mountConnections(container.querySelector('#my-connections'), viewer, null, prof.id);
       mountControls(container.querySelector('[data-member-controls]'),prof,loadData);
+      const report = container.querySelector('[data-report-profile]');
+      if (report) report.onclick = () => {
+        if (viewer!==state.user?.id) return;
+        const dialog = document.getElementById('report-profile');
+        const form = dialog.querySelector('form');
+        const submit = form.querySelector('[type=submit]');
+        const status = form.querySelector('[role=status]');
+        form.reset();
+        status.textContent='';
+        form.querySelector('h3').textContent='Report '+(prof.full_name || 'profile');
+        form.querySelector('[type=button]').onclick=()=>dialog.close();
+        dialog.onclose=()=>{form.reset();form.onsubmit=null;};
+        form.onsubmit=async function send(event) {
+          event.preventDefault();
+          if (submit.disabled || viewer!==state.user?.id) return;
+          submit.disabled=true;
+          try {
+            const {error}=await supabase.from('profile_reports').insert({
+              target_id:prof.id,reason:form.elements.reason.value,details:form.elements.details.value.trim()
+            });
+            if (viewer!==state.user?.id || form.onsubmit!==send || !dialog.open) return;
+            if (error && error.code!=='23505') {
+              status.textContent='Could not submit this report. Please try again.';
+              return;
+            }
+            dialog.close();
+            toast(error?'A report from you is already under review.':'Profile reported for review.');
+          } finally {submit.disabled=false;}
+        };
+        dialog.showModal();
+      };
       const summary = container.querySelector('[data-recognition]');
       supabase.from('community_recognition').select('supporters,practical,educational,insightful,solutions')
         .eq('member_id',prof.id).then(({data,error})=>{

@@ -27,6 +27,7 @@ export async function syncAdmin(uid,loadData) {
     if (!current()) return;
     const request = ++version;
     const replies = queue==='replies', reports = queue==='reports',badges=queue==='badges';
+    const profiles = queue==='profiles';
     panel.querySelectorAll('[data-queue]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.queue===queue)));
     status.textContent = 'Loading...';
     list.replaceChildren();
@@ -57,6 +58,7 @@ export async function syncAdmin(uid,loadData) {
     }
     const {data,error}=badges?await supabase.from('badge_applications')
       .select('id,member_id,motivation,applicant,company,position_title,domain_name,status,submitted').in('status',['pending','approved']).order('submitted')
+      :profiles ? await supabase.rpc('profile_review_queue')
       :replies ? await supabase.rpc('reply_review_queue') : await supabase.rpc('review_queue',{queue});
     if (!current() || request!==version || !panel.open) return;
     if (error || !Array.isArray(data)) {
@@ -73,14 +75,16 @@ export async function syncAdmin(uid,loadData) {
       card.innerHTML = `<h3>${esc(row.title)}</h3><p>${esc(row.detail || '')}</p>
         <form><select required name="decision" aria-label="Decision">
           <option value="">Choose action</option>
-          ${badges ? (row.status==='approved'?'<option value="revoked">Revoke badge</option>':'<option value="approved">Approve gold badge</option><option value="rejected">Decline</option>') : reports || replies ? `<option value="dismissed">Dismiss reports</option><option value="actioned">Hide ${replies?'reply':'post'}</option>` :
+          ${profiles ? (row.status==='pending'?'<option value="follow_up">Flag for follow-up</option>':'')+
+            '<option value="resolved">Mark resolved</option><option value="dismissed">Dismiss report</option>' :
+          badges ? (row.status==='approved'?'<option value="revoked">Revoke badge</option>':'<option value="approved">Approve gold badge</option><option value="rejected">Decline</option>') : reports || replies ? `<option value="dismissed">Dismiss reports</option><option value="actioned">Hide ${replies?'reply':'post'}</option>` :
             '<option value="approved">Approve subject</option><option value="merged">Merge into existing subject</option><option value="rejected">Reject suggestion</option>'}
         </select>
         <select hidden name="target" aria-label="Merge into"><option value="">Choose existing subject</option></select>
         <input name="reason" aria-label="Reason" placeholder="Reason for decision" maxlength="500" required>
         <button class="btn">Save decision</button></form>`;
       const form = card.querySelector('form');
-      if(badges){
+      if(badges || profiles){
         const link=document.createElement('a');
         link.href=profilePath(row.member_id,row.applicant);
         link.textContent='View profile';
@@ -102,11 +106,12 @@ export async function syncAdmin(uid,loadData) {
         if (decision.value==='actioned' && !confirm(replies?'Hide this reply for all readers? If accepted, the question will reopen.':'Hide this post for all readers?')) return;
         const button = form.querySelector('button');
         button.disabled = true;
-        const result = replies ? await supabase.rpc('review_reply',{item:row.id,decision:decision.value,note:reason.value.trim()}) :
+        const result = profiles ? await supabase.rpc('review_profile_report',{item:row.id,decision:decision.value,note:reason.value.trim(),expected:row.status}) :
+          replies ? await supabase.rpc('review_reply',{item:row.id,decision:decision.value,note:reason.value.trim()}) :
           badges?await supabase.rpc('decide_badge',{item:row.id,decision:decision.value,note:reason.value.trim()}):await supabase.rpc('review_decision',{queue,item:row.id,decision:decision.value,
           reason:reason.value.trim(),merge_into:target.hidden?null:target.value});
         if (!current()) return;
-        if (!result.error && !reports && !badges && !replies) await catalog();
+        if (!result.error && queue==='subjects') await catalog();
         if (!result.error && replies && decision.value==='actioned') {
           await loadData();
         }
