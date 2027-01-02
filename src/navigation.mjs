@@ -3,7 +3,7 @@ import { toast } from './ui.mjs';
 import { kinds, questionStates } from '../community.mjs?v=four';
 import { options, state, DESC, TAGS } from './core.mjs';
 
-export function initNavigation({ render }) {
+export function initNavigation({ render, checkAccess }) {
   const feedPaths = new Map([['Technical','technical'],['Q&A','qa'],['General','general']]);
   const profilePaths = new Map([['posts','posts'],['upvoted','reactions'],['saved','saved']]);
   const modePaths = new Map([['Discover','discover'],['My Peers','peers'],['Trending','trending']]);
@@ -103,8 +103,12 @@ export function initNavigation({ render }) {
     render();
   };
 
-  function visitPost() {
+  async function visitPost() {
     if (!location.hash.startsWith('#post-')) return;
+    const hash = location.hash;
+    const viewer = state.user?.id;
+    await checkAccess(hash.slice(6));
+    if (hash !== location.hash || viewer !== state.user?.id) return;
     const post = state.posts.find(p => String(p.id) === location.hash.slice(6));
     if (!post) return toast('This post is unavailable. You may need to sign in.');
     options.mode = 'Discover';

@@ -4,7 +4,9 @@ import { state, supabase, communityEnabled, DESC, profileFields } from './core.m
 import { loadPeers } from './preferences.mjs';
 
 export function createDataLoader({ updateAuthUI, render }) {
+  let generation = 0;
   async function loadData() {
+    const request = ++generation;
     const ownerId = state.user?.id;
     const [postsRes, profilesRes, expRes, eduRes, participation, controls, badges] = await Promise.all([
       supabase
@@ -32,7 +34,7 @@ export function createDataLoader({ updateAuthUI, render }) {
       supabase.from('profile_badges').select('member_id,gold,work_domain,work_state,employer,designation,expires_at'),
       communityEnabled && loadPeers(ownerId)
     ]);
-    if (ownerId !== state.user?.id) return;
+    if (request !== generation || ownerId !== state.user?.id) return;
 
     if (postsRes.error) {
       state.posts=[];
@@ -73,5 +75,14 @@ export function createDataLoader({ updateAuthUI, render }) {
     render();
   }
 
-  return { loadData };
+  function discardPosts(ids) {
+    ++generation;
+    state.posts = state.posts.filter(p => !ids.has(String(p.id)));
+    document.getElementById('search-panel')?.close();
+    document.querySelectorAll('#alerts-list .alert-title').forEach(el => el.remove());
+    for (const id of ['posts','profile-content','search-results'])
+      document.getElementById(id)?.replaceChildren();
+    render();
+  }
+  return { loadData, discardPosts };
 }

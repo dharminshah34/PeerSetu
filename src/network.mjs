@@ -15,7 +15,7 @@ export function connectionLists(rows,ownerId) {
   return {accepted,incoming:incoming.filter(row=>!accepted.has(row.requester_id))};
 }
 
-export function createNetwork({ getMessenger, setView, openAuthModal, refreshAlerts }) {
+export function createNetwork({ getMessenger, setView, openAuthModal, refreshAlerts, reloadPosts, disconnectPosts }) {
   function mountVisibility(panel, id) {
     panel.innerHTML = `<label>Who can see my full list?
     <select disabled>
@@ -144,7 +144,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
           toast(!data?.length?'Request already handled.':accept?'Connected!':'Request declined.');
           refreshConnections();
           refreshAlerts();
-          if(accept)await loadPeers(ownerId);
+          if(accept)await reloadPosts();
         }catch{
           if(active()){toast('Could not update the request. Please try again.');refresh();}
         }
@@ -416,7 +416,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
           if (error) { connBtn.disabled = false; return toast(error.message); }
           toast('Connected!');
           refreshConnections();
-          await loadPeers(myId);
+          await reloadPosts();
           hydrateNetworkButtons();
         };
       } else {
@@ -433,8 +433,10 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
             return toast('Could not disconnect. Please try again.');
           }
           toast(data?.length ? 'Disconnected.' : 'This connection has already been removed.');
+          if (state.user?.id !== myId) return;
+          disconnectPosts(targetId);
           refreshConnections();
-          await loadPeers(myId);
+          await reloadPosts();
           refreshAlerts();
           return hydrateNetworkButtons();
         };

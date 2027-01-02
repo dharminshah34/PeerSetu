@@ -1,4 +1,5 @@
-import { communityEnabled, supabase, recoveryLink } from './src/core.mjs';
+import { communityEnabled, supabase, recoveryLink, state } from './src/core.mjs';
+import { createAccessCheck } from './src/post-access.mjs';
 import { createEducation } from './src/education.mjs';
 import { createFeed } from './src/feed.mjs';
 import { initProfile } from './src/profile.mjs';
@@ -14,9 +15,13 @@ import { createMessenger } from './src/messenger.mjs';
 
 // Connect features once. Deferred callbacks run only after startup completes.
 const { recordPage, visitPost, setView, restorePage } = initNavigation({
+  checkAccess: id => checkAccess(id),
   render: (...args) => render(...args)
 });
 const { mountConnections, hydrateNetworkButtons, refreshConnections } = createNetwork({
+  reloadPosts: () => loadData(),
+  disconnectPosts: id => discardPosts(new Set(state.posts
+    .filter(p => p.author_id === id && p.audience === 'peers').map(p => String(p.id)))),
   getMessenger: () => messenger,
   setView,
   openAuthModal: (...args) => openAuthModal(...args),
@@ -37,10 +42,20 @@ const messenger = createMessenger(supabase, {
   refreshAlerts,
   restorePage
 });
-const { loadData } = createDataLoader({
+const { loadData, discardPosts } = createDataLoader({
   updateAuthUI: (...args) => updateAuthUI(...args),
   render: (...args) => render(...args)
 });
+const checkAccess = createAccessCheck(state, supabase, ids => {
+  discardPosts(ids);
+  refreshAlerts();
+});
+const checkVisible = () => {
+  if (!document.hidden && state.user) void checkAccess();
+};
+document.addEventListener('visibilitychange', checkVisible);
+window.addEventListener('pageshow', e => { if (e.persisted) checkVisible(); });
+window.setInterval(checkVisible, 60000);
 const { loadLocalEducations, saveQualification, saveLocalEducations } = createEducation({
   loadData
 });

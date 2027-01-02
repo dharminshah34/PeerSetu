@@ -172,6 +172,7 @@ export function initInbox({ visitPost, loadData, refreshConnections, hydrateNetw
       : accept ? 'Connected!' : 'Request declined.');
     refreshAlerts();
     refreshConnections();
+    if (accept && data?.length && !error) await loadData();
     if (state.view === 'profile') hydrateNetworkButtons();
   };
 
