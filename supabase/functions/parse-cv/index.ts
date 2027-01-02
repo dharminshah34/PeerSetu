@@ -20,12 +20,22 @@ Deno.serve(async req=>{
   const {data:{user},error}=await db.auth.getUser(auth.slice(7));
   if (error || !user || user.is_anonymous) return reply({},401);
   if (Number(req.headers.get('content-length'))>maxEncoded+1024) return reply({},413);
-  const pdf=(await req.json().catch(()=>null))?.pdfBase64;
+  const input=await req.json().catch(()=>null);
+  if (input?.consent!==true) return reply({},400);
+  const pdf=input.pdfBase64;
   if (typeof pdf!=='string' || pdf.length>maxEncoded || !pdf.startsWith('JVBERi0')) return reply({},400);
   try { if (atob(pdf).length>maxBytes) return reply({},413); }
   catch { return reply({},400); }
   const key=Deno.env.get('GEMINI_API_KEY');
-  if (!key) return reply({},503);
+  const serviceKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!key || !serviceKey) return reply({},503);
+  try {
+    const admin=createClient(Deno.env.get('SUPABASE_URL')!,serviceKey,
+      {auth:{persistSession:false,autoRefreshToken:false}});
+    const quota=await admin.rpc('take_profile_import',{member:user.id});
+    if (quota.error || typeof quota.data!=='boolean') return reply({},503);
+    if (!quota.data) return reply({},429);
+  } catch { return reply({},503); }
   const payload=JSON.stringify({
     contents:[{parts:[{inline_data:{mime_type:'application/pdf',data:pdf}},{text:prompt}]}],
     generationConfig:{responseMimeType:'application/json'}

@@ -103,12 +103,17 @@ export function createOnboarding({loadData,pickSubjects}) {
         <input id="setup-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp">
         <small>Drop a PDF or image here, or paste a screenshot with Ctrl+V. PDF, JPG, PNG or WebP up to 5 MB.</small>`:
         '<label for="setup-text">Work experience, education or profile summary</label><textarea id="setup-text" rows="7" maxlength="6000"></textarea>'}</div>
-      <p class="muted-sm">Generate suggestions sends this content to our AI service. Remove sensitive information first. You decide what goes on your profile.</p>
+      <p class="muted-sm">PeerSetu shares your ${upload?'CV or screenshot':'pasted text'} with Google Gemini AI to suggest profile details. You can review them before saving.</p>
+      <p class="muted-sm">5 attempts per day. Resets at midnight IST.</p>
+      <label><input type="checkbox" style="width:auto" id="import-consent"> I agree to share this content with Google Gemini AI.</label>
       <p role="status"></p>
       <div class="modal-actions"><button class="btn-ghost" data-back>Back</button>${skip}
-        <button class="btn" id="generate-profile">Generate suggestions</button></div>`);
+        <button class="btn" id="generate-profile" disabled>Generate suggestions</button></div>`);
     root.querySelector('[data-back]').onclick=start;
     const button=byId('generate-profile'),input=byId(upload?'setup-file':'setup-text');
+    const consent=byId('import-consent');
+    consent.onchange=()=>{button.disabled=!consent.checked;};
+    input.addEventListener('input',()=>{consent.checked=false;button.disabled=true;});
     const status=root.querySelector('[role=status]');
     if (upload) {
       const zone=input.parentElement;
@@ -124,6 +129,8 @@ export function createOnboarding({loadData,pickSubjects}) {
         }
         const transfer=new DataTransfer();
         transfer.items.add(file);
+        consent.checked=false;
+        button.disabled=true;
         input.files=transfer.files;
         status.textContent='Ready to review: '+file.name;
       };
@@ -134,22 +141,24 @@ export function createOnboarding({loadData,pickSubjects}) {
       input.onchange=()=>{status.textContent='';};
     }
     button.onclick=async ()=>{
+      if (!consent.checked || button.disabled) return;
       const file=input.files?.[0],text=upload?'':input.value.trim();
       if (upload && !file) return status.textContent='Select a file first.';
       if (!upload && (!text || /^https?:\/\/\S+$/i.test(text))) return status.textContent='Paste your profile details instead of a link.';
       const request=version;
-      button.disabled=input.disabled=true;
+      button.disabled=input.disabled=consent.disabled=true;
       status.textContent='Preparing suggestions…';
       try {
         const pdfBase64=await fileToBase64(await importDocument(file,text));
         if (version!==request || owner!==state.user?.id) return;
-        const {data,error}=await supabase.functions.invoke('parse-cv',{body:{pdfBase64}});
+        const {data,error}=await supabase.functions.invoke('parse-cv',{body:{pdfBase64,consent:true}});
         if (version!==request || owner!==state.user?.id) return;
+        if (error?.context?.status===429) return status.textContent='Daily limit reached. Try again after midnight India time or enter details without AI.';
         if (error || !data || data.error) throw Error();
         review(data);
       } catch {
         status.textContent='Could not read those details. Try a PDF under 5 MB or go back to enter details yourself.';
-      } finally { button.disabled=input.disabled=false; }
+      } finally { input.disabled=consent.disabled=false; button.disabled=!consent.checked; }
     };
   }
   function review(data) {
