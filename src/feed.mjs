@@ -125,7 +125,8 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
     el.hidden = false;
     const filters = kinds[state.tab] || questionStates;
     const topLabel = state.tab==='Technical' ? 'Top This Week' : 'Top in 48 Hours';
-    el.innerHTML = modes.filter(m=>m!=='Trending'||hasTop).map(m=>`<button data-mode="${m}" aria-pressed="${options.mode===m}">${m==='Trending'?topLabel:m}</button>`).join('')+
+    const labels = {'My Peers':'My Network', Trending:topLabel};
+    el.innerHTML = modes.filter(m=>m!=='Trending'||hasTop).map(m=>`<button data-mode="${m}" aria-pressed="${options.mode===m}">${labels[m] ?? m}</button>`).join('')+
       '<select aria-label="Content filter"><option value="">'+(kinds[state.tab]?'All reactions':'All questions')+'</option>'+
       filters.map(k=>`<option ${options.filter===k?'selected':''}>${k}</option>`).join('')+'</select>';
     el.onclick = async e => {
