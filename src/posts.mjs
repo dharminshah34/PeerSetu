@@ -28,9 +28,11 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     if (submit.disabled || form.dataset.owner!==state.user?.id) return;
     submit.disabled = true;
     try {
-      const {error} = await supabase.from('post_reports').insert({
-        post_id:form.dataset.post, reason:form.elements.reason.value
+      const reply = form.dataset.reply;
+      const {error} = await supabase.from(reply?'reply_reports':'post_reports').insert({
+        ...(reply ? {reply_id:reply} : {post_id:form.dataset.post}), reason:form.elements.reason.value
       });
+      if (form.dataset.owner!==state.user?.id) return;
       if (error && error.code!=='23505') return toast('Report could not be sent. Please try again.');
       dialog.close();
       await loadData();
@@ -217,10 +219,20 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
       } finally { btn.disabled = false; }
       return;
     }
-    if (action==='report') {
+    if (action==='report' || action==='report-reply') {
       const post = state.posts.find(p=>String(p.id)===id);
-      if (!post || post.author_id===state.user.id || submit.disabled) return;
+      if (!post || submit.disabled) return;
+      const reply = action==='report-reply' && post.post_replies?.find(r=>r.id===btn.dataset.reply);
+      if (action==='report-reply' && !reply) return;
+      if ((reply || post).author_id===state.user.id) return;
       form.reset();
+      form.dataset.reply = reply ? reply.id : '';
+      const kind = reply ? (post.feed==='Q&A'?'answer':'comment') : 'post';
+      form.querySelector('h3').textContent='Report '+kind;
+      form.querySelector('p').textContent=reply
+        ? 'This hides the '+kind+' for you and shares its text with moderators, even in a peers-only discussion.'
+        : 'This hides the post for you and sends it for review.';
+      form.elements.reason.options[1].disabled=!!reply;
       form.dataset.post = id;
       form.dataset.owner = state.user.id;
       dialog.showModal();

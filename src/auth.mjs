@@ -52,7 +52,7 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     }
     state.user = session?.user ?? null;
     const viewer=state.user?.id;
-    await Promise.all([syncAdmin(viewer),communityEnabled && restoreFeed()]);
+    await Promise.all([syncAdmin(viewer,loadData),communityEnabled && restoreFeed()]);
     if(viewer!==state.user?.id)return;
     syncInbox(state.user?.id);
     getMessenger().sync(state.user?.id);
