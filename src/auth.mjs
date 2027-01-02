@@ -3,7 +3,7 @@ import { initialsFrom, toast } from './ui.mjs';
 import { state, communityEnabled, supabase, profileFields } from './core.mjs';
 import { createOnboarding } from './onboarding.mjs';
 import { syncAdmin } from './admin.mjs';
-import { restoreFeed } from './preferences.mjs';
+import { restoreFeed,flushPreferences } from './preferences.mjs';
 export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubjects }) {
   const setup = createOnboarding({loadData,pickSubjects});
   const code=document.getElementById('signup-code');
@@ -45,17 +45,20 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
       state.editingPostId=null;
       document.getElementById('search-panel').close();
       document.getElementById('post-modal').classList.remove('open');
-      for(const id of ['posts','profile-content','search-results'])document.getElementById(id).replaceChildren();
+      for(const id of ['posts','profile-content','search-results','interests','suggestions'])
+        document.getElementById(id)?.replaceChildren();
       for(const id of ['in-title','in-body'])document.getElementById(id).value='';
     }
     state.user = session?.user ?? null;
-    await syncAdmin(state.user?.id);
-    if (communityEnabled) restoreFeed();
+    const viewer=state.user?.id;
+    await Promise.all([syncAdmin(viewer),communityEnabled && restoreFeed()]);
+    if(viewer!==state.user?.id)return;
     syncInbox(state.user?.id);
     getMessenger().sync(state.user?.id);
     state.profile = null;
     if (state.user) {
       const { data } = await supabase.from('profiles').select(profileFields).eq('id', state.user.id).single();
+      if(viewer!==state.user?.id)return;
       state.profile = data;
     }
     updateAuthUI();
@@ -200,6 +203,7 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
 
   document.getElementById('btn-auth').onclick = async () => {
     if (state.user) {
+      await Promise.race([flushPreferences(),new Promise(resolve=>setTimeout(resolve,1500))]);
       await supabase.auth.signOut();
       setView('feed');
       toast('Signed out.');

@@ -1,16 +1,38 @@
 import { toast } from './ui.mjs';
 import { state, options, supabase } from './core.mjs';
 
-const modes = ['My Peers','Discover','Trending'];
-const preferenceKey = () => 'peersetu:feed:' + (state.user?.id || 'guest');
-function rememberFeed() {
-  const {mode, interests, worldwide} = options;
-  try { localStorage.setItem(preferenceKey(), JSON.stringify({mode, interests, worldwide})); }
-  catch { toast('Preferences will last for this session only.'); }
+import {createPreferenceStore,modes} from './preference-store.mjs';
+const store=createPreferenceStore({db:supabase,storage:()=>localStorage,
+  notify:(uid,message)=>{if(uid===state.user?.id)toast(message);}});
+export const flushPreferences=store.flush;
+export const personal={hidden:new Set(),dismissed:new Set(),reminders:false};
+let owner,restoring;
+export function rememberPersonal(name,uid){
+  if(!uid||uid!==state.user?.id)return;
+  return store.save(uid,{[name]:name==='reminders'?personal.reminders:[...personal[name]]});
+}
+function rememberFeed(field='interests') {
+  return store.save(state.user?.id,field==='mode'?{mode:options.mode,worldwide:options.worldwide}:{interests:options.interests});
 }
 function restoreFeed() {
-  let prefs;
-  try { prefs = JSON.parse(localStorage.getItem(preferenceKey())); } catch {}
+  const uid=state.user?.id;
+  // Duplicate sign-in events and token refreshes must not reset a live picker.
+  if(restoring && owner===uid)return restoring;
+  owner=uid;
+  restoring=loadFeed(uid);
+  return restoring;
+}
+async function loadFeed(uid) {
+  personal.hidden=new Set();
+  personal.dismissed=new Set();
+  personal.reminders=false;
+  options.interests=[];
+  options.peers.clear();
+  const prefs=await store.load(uid);
+  if(uid!==state.user?.id||owner!==uid)return;
+  personal.hidden=new Set(prefs.hidden);
+  personal.dismissed=new Set(prefs.dismissed);
+  personal.reminders=!!prefs.reminders;
   options.mode = modes.includes(prefs?.mode) ? prefs.mode : 'Discover';
   options.interests = Array.isArray(prefs?.interests) ? prefs.interests : [];
   options.worldwide = !!prefs?.worldwide;

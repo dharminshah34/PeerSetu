@@ -116,6 +116,9 @@ supabase.auth.onAuthStateChange((_event, newSession) => {
   setTimeout(async () => {
     await syncUser(newSession);
     await loadData();
+    // A guest's default feed URL must not replace the member's preferred view.
+    if (_event==='SIGNED_IN' && newSession && state.view==='feed' &&
+        /^#(?:technical|general|questions)\/discover$/.test(location.hash)) recordPage(true);
     restorePage();
   }, 0);
 });

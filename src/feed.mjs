@@ -3,27 +3,20 @@ import {libraryName, keyOf} from './catalog.mjs';
 import { toast, esc, avatarHTML, timeAgo, verifiedBadgeHTML } from './ui.mjs';
 import { subjects, searchSubjects, kinds, topPosts, orderedReplies, questionStates, statusOf, activeVotes } from '../community.mjs?v=four';
 import { state, options, DESC, communityEnabled, TAGS, supabase } from './core.mjs';
-import { modes, rememberFeed, loadPeers } from './preferences.mjs';
+import { modes, rememberFeed, loadPeers, personal, rememberPersonal } from './preferences.mjs';
 import { reactionBar } from './reactions.mjs';
 import { rankDiscover, rankQuestions } from './discover.mjs';
 
 import { displayHeadline, suggestPeople } from './people.mjs';
 
 export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPost, setView }) {
-  const dismissed = new Map();
-  const hiddenQuestions = new Map();
   function drawSuggestions() {
     const box = document.getElementById('suggestions');
     const uid = state.user?.id;
     box.hidden = true;
     box.replaceChildren();
     if (!uid || options.network?.owner!==uid) return;
-    const key = 'peersetu:dismissed:'+uid;
-    if (!dismissed.has(uid)) {
-      try { dismissed.set(uid,new Set(JSON.parse(localStorage.getItem(key) || '[]'))); }
-      catch { dismissed.set(uid,new Set()); }
-    }
-    const hidden = dismissed.get(uid);
+    const hidden = personal.dismissed;
     const people = suggestPeople(state,options,hidden);
     if (!people.length) return;
     box.innerHTML = '<h3>People you may know</h3>'+people.map(({person,reasons})=>
@@ -36,8 +29,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
       if (profile) setView('profile',profile);
       if (!dismiss) return;
       hidden.add(dismiss);
-      try { localStorage.setItem(key,JSON.stringify([...hidden])); }
-      catch { toast('Dismissed for this session only.'); }
+      rememberPersonal('dismissed',uid);
       drawSuggestions();
     };
   }
@@ -141,14 +133,13 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
       if (!mode || (mode==='My Peers' && !requireAuth())) return;
       options.mode = mode;
       options.interestsOnly = false;
-      rememberFeed();
+      rememberFeed('mode');
       recordPage();
       if (mode==='My Peers') await loadPeers(state.user?.id);
       render();
     };
     el.onchange = e => {
       options.filter = e.target.value;
-      rememberFeed();
       recordPage();
       render();
     };
@@ -189,35 +180,30 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
     let feedPosts = visible.filter(p => p.feed === state.tab);
     let changeQuestion;
     if (questions && state.user) {
-      const key = 'peersetu:hidden-questions:'+state.user.id;
-      const reminderKey = 'peersetu:unanswered:'+state.user.id;
+      const viewer=state.user.id;
       const unanswered = feedPosts.filter(p=>p.author_id===state.user.id && statusOf(p)==='Unanswered');
       const reminders = document.createElement('div');
       reminders.innerHTML = '<label class="qa-reminder"><input type="checkbox"> Show my unanswered questions here</label><div></div>';
       const check = reminders.querySelector('input');
-      try { check.checked = localStorage.getItem(reminderKey)==='yes'; } catch {}
+      check.checked=personal.reminders;
       const showReminders = ()=>{
         reminders.lastElementChild.innerHTML = check.checked && unanswered.length
           ? `<details><summary>Waiting for an answer (${unanswered.length})</summary>`+
             unanswered.map(p=>`<div><a href="#post-${esc(p.id)}">${esc(p.title)}</a></div>`).join('')+'</details>' : '';
       };
       check.onchange = ()=>{
-        try { localStorage.setItem(reminderKey,check.checked?'yes':'no'); }
-        catch { toast('Reminder preference could not be saved on this browser.'); }
+        if(state.user?.id!==viewer)return;
+        personal.reminders=check.checked;
+        rememberPersonal('reminders',viewer);
         showReminders();
       };
       showReminders();
       if (unanswered.length) feedback.append(reminders);
-      if (!hiddenQuestions.has(key)) {
-        try { hiddenQuestions.set(key,new Set(JSON.parse(localStorage.getItem(key) || '[]'))); }
-        catch { hiddenQuestions.set(key,new Set()); }
-      }
-      const hidden = hiddenQuestions.get(key);
+      const hidden = personal.hidden;
       const change = id=>{
         if (hidden.has(id)) hidden.delete(id);
         else hidden.add(id);
-        try { localStorage.setItem(key,JSON.stringify([...hidden])); }
-        catch { toast('This preference will last for this session only.'); }
+        rememberPersonal('hidden',viewer);
         render();
       };
       const skipped = feedPosts.filter(p=>hidden.has(String(p.id)));
@@ -323,7 +309,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
         }
         container.innerHTML = '<div class="card">No matching posts yet. <button class="read-alert">Browse Discover</button></div>';
         container.querySelector('button').onclick = () => {
-          state.tag='All'; options.filter=''; options.interestsOnly=false; options.mode='Discover'; rememberFeed(); recordPage(); render();
+          state.tag='All'; options.filter=''; options.interestsOnly=false; options.mode='Discover'; rememberFeed('mode'); recordPage(); render();
         };
         return;
       }
