@@ -334,7 +334,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
                 <span>${esc(p.author?.full_name || 'Peer Member')}</span>
                 ${verifiedBadgeHTML(state.badges?.get(p.author_id))}
               </div>
-              <div class="author-meta">${displayHeadline(p.author,state.experiences) ? esc(displayHeadline(p.author,state.experiences))+' • ' : ''}${timeAgo(p.created_at)}${p.audience==='peers'?' • Peers only':''}</div>
+              <div class="author-meta">${displayHeadline(p.author,state.experiences) ? esc(displayHeadline(p.author,state.experiences))+' • ' : ''}${timeAgo(p.created_at)}${p.audience==='peers'?' • Accepted connections only':''}</div>
             </div>
           </div>
           <div class="pills">

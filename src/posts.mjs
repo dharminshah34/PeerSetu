@@ -57,7 +57,7 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
   const audienceInput=document.getElementById('in-audience');
   function describeAudience(){
     document.getElementById('audience-help').textContent=audienceInput.value==='peers'
-      ? 'Only you and your current accepted peers, including future peers. Following alone gives no access. This discussion cannot later be made public.'
+      ? 'People who connect with you later will also see this post. Following alone gives no access. You can’t make this post public later.'
       : 'Anyone can read this, including visitors who are signed out.';
   }
   audienceInput.onchange=describeAudience;

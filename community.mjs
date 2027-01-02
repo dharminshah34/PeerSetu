@@ -75,12 +75,17 @@ export function recognition(posts) {
   return Object.entries(counts).filter(([,count])=>count);
 }
 export const questionStates = ['Unanswered','Awaiting Solution','Solved'];
-export const statusOf = p => questionStates[p.accepted_reply_id ? 2 : p.post_replies?.length ? 1 : 0];
+// Supabase applies visibility rules before returning the embedded replies.
+export function statusOf(p) {
+  if (p.accepted_reply_id) return questionStates[2];
+  const answered = p.post_replies?.some(r => r.author_id && r.author_id !== p.author_id);
+  return questionStates[answered ? 1 : 0];
+}
 
 export function topPosts(posts, now=Date.now()) {
   const eligible = [];
   for (const post of posts) {
-    if(post.audience==='peers')continue;
+    if (post.audience !== 'everyone') continue;
     const hours = post.feed==='Technical' ? 168 : post.feed==='General' ? 48 : 0;
     const age = now-Date.parse(post.created_at);
     if (!hours || !(age>=0 && age<hours*3600000)) continue;

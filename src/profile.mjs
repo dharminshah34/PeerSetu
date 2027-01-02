@@ -110,7 +110,7 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
       activityHTML = userPosts.length
         ? userPosts.map(p => `
           <div class="exp-item">
-            <div class="exp-period">${esc(p.feed)}${p.feed==='General'?'':' • '+esc(p.tag)} • ${timeAgo(p.created_at)}${p.audience==='peers'?' • Peers only':''}</div>
+            <div class="exp-period">${esc(p.feed)}${p.feed==='General'?'':' • '+esc(p.tag)} • ${timeAgo(p.created_at)}${p.audience==='peers'?' • Accepted connections only':''}</div>
             <div class="exp-role"><a style="color:inherit" href="#post-${esc(p.id)}">${esc(p.title)}</a></div>
             ${postBody(p.body)}
           </div>`).join('')
@@ -121,7 +121,7 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
       activityHTML = items.length
         ? items.map(p => `
           <div class="exp-item">
-            <div class="exp-period">${esc(p.feed)} • ${esc(p.author?.full_name || 'Peer')}${p.audience==='peers'?' • Peers only':''}</div>
+            <div class="exp-period">${esc(p.feed)} • ${esc(p.author?.full_name || 'Peer')}${p.audience==='peers'?' • Accepted connections only':''}</div>
             <div class="exp-role"><a style="color:inherit" href="#post-${esc(p.id)}">${esc(p.title)}</a></div>
           </div>`).join('')
         : `<div class="muted-sm">${saved ? 'Use Save on a post to find it here later.' : 'No reactions yet.'}</div>`;

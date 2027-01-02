@@ -277,18 +277,22 @@ test('conflicting test votes do not add recognition', () => {
   assert.deepEqual(recognition([post]), [['Educational',1]]);
 });
 
-test('accepted solutions override active question status', () => {
-  const question = { post_replies: [] };
+test('clarifications stay unanswered until another visible member replies', () => {
+  const question = { author_id:'asker', post_replies: [] };
   assert.equal(statusOf(question), 'Unanswered');
-  question.post_replies.push({ id: 'r' });
+  question.post_replies.push({id:'self',author_id:'asker'}, {id:'unknown'});
+  assert.equal(statusOf(question), 'Unanswered');
+  question.post_replies.push({ id: 'r', author_id:'helper' });
   assert.equal(statusOf(question), 'Awaiting Solution');
+  question.post_replies.pop();
+  assert.equal(statusOf(question), 'Unanswered');
   question.accepted_reply_id = 'r';
   assert.equal(statusOf(question), 'Solved');
 });
 test('recent lists enforce distinct reactors, age, and weight only on ties', ()=>{
   const now = Date.parse('2026-01-10');
   const post=(id,n,h,kind='Interesting',feed='Technical')=>({
-    id,feed,author_id:'owner',created_at:new Date(now-h*3600000).toISOString(),
+    id,feed,audience:'everyone',author_id:'owner',created_at:new Date(now-h*3600000).toISOString(),
     peer_reactions:Array.from({length:n},(_,i)=>({user_id:String(i),kind}))
   });
   const few=post('few',2,1);
@@ -296,17 +300,27 @@ test('recent lists enforce distinct reactors, age, and weight only on ties', ()=
   few.post_replies=[{author_id:'extra'}];
   const list=[few,post('a',3,1),post('b',3,167,'Practical'),post('c',4,4),post('old',8,168)];
   assert.deepEqual(topPosts(list,now).map(p=>p.id),['c','b','a']);
-  assert.deepEqual(topPosts([{...post('private',10,1),audience:'peers'}],now),[]);
+  for (const audience of ['peers','unknown',null,undefined,'']) {
+    for (const feed of ['Technical','General']) {
+      assert.deepEqual(topPosts([{...post('private',10,1,'Interesting',feed),audience}],now),[]);
+    }
+  }
   assert.deepEqual(topPosts([post('x',3,47,'Supportive','General'),
     post('y',5,48,'Interesting','General')],now).map(p=>p.id),['x']);
 });
 
+test('composer and post labels explain accepted connections and future access',()=>{
+  assert.match(readFileSync('index.html','utf8'), /value="peers">Accepted connections only</);
+  assert.match(readFileSync('src/posts.mjs','utf8'), /People who connect with you later will also see this post/);
+  for (const file of ['feed','profile']) assert.match(readFileSync('src/'+file+'.mjs','utf8'), /Accepted connections only/);
+});
+
 test('questions prioritize relevant open requests and put accepted answers first', ()=>{
-  const q=(id,day)=>({id,subjects:['Excel'],created_at:'2026-01-0'+day});
-  const replies=[q('early',1),q('accepted',2)];
+  const q=(id,day)=>({id,author_id:'asker',subjects:['Excel'],created_at:'2026-01-0'+day});
+  const replies=[q('early',1),{...q('accepted',2),author_id:'helper'}];
   const solved={...q('s',1),post_replies:replies,accepted_reply_id:'accepted'};
   const open={...q('open',1),post_replies:replies};
-  const list=[solved,open,q('new',3),q('old',2),{...q('other',1),subjects:['React']}];
+  const list=[solved,open,{...q('new',3),post_replies:[replies[0]]},q('old',2),{...q('other',1),subjects:['React']}];
   assert.deepEqual(rankQuestions(list,['Excel']).map(p=>p.id),['old','new','open','s','other']);
   assert.deepEqual(orderedReplies(solved).map(p=>p.id),['accepted','early']);
   assert.equal(orderedReplies(open)[0].id,'early');
