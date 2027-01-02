@@ -80,6 +80,7 @@ export const statusOf = p => questionStates[p.accepted_reply_id ? 2 : p.post_rep
 export function topPosts(posts, now=Date.now()) {
   const eligible = [];
   for (const post of posts) {
+    if(post.audience==='peers')continue;
     const hours = post.feed==='Technical' ? 168 : post.feed==='General' ? 48 : 0;
     const age = now-Date.parse(post.created_at);
     if (!hours || !(age>=0 && age<hours*3600000)) continue;

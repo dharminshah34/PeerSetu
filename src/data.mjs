@@ -10,7 +10,7 @@ export function createDataLoader({ updateAuthUI, render }) {
       supabase
         .from('posts')
         .select(`
-        id, author_id, feed, tag, title, body, moved_from_tech, created_at,
+        id, author_id, audience, feed, tag, title, body, moved_from_tech, created_at,
         ${communityEnabled ? 'subjects, accepted_reply_id, peer_reactions:post_reactions(user_id,kind),' : ''}
         author:profiles!posts_author_id_fkey(id, full_name, headline, avatar_initials, verified_domain),
         post_upvotes(user_id),
@@ -35,6 +35,8 @@ export function createDataLoader({ updateAuthUI, render }) {
     if (ownerId !== state.user?.id) return;
 
     if (postsRes.error) {
+      state.posts=[];
+      render();
       toast('Database error: ' + postsRes.error.message);
       return;
     }

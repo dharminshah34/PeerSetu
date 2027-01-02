@@ -54,6 +54,13 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     document.getElementById('in-body').placeholder = question ? 'Add context and what you have already tried' : general?'Share a milestone, reflection or update':'Share examples, results or lessons learned';
   }
   document.getElementById('in-feed').onchange = setComposerLabels;
+  const audienceInput=document.getElementById('in-audience');
+  function describeAudience(){
+    document.getElementById('audience-help').textContent=audienceInput.value==='peers'
+      ? 'Only you and your current accepted peers, including future peers. Following alone gives no access. This discussion cannot later be made public.'
+      : 'Anyone can read this, including visitors who are signed out.';
+  }
+  audienceInput.onchange=describeAudience;
 
   function openPostModal(editPost = null) {
     domainNames=domainChoices(state.posts,Object.keys(domains));
@@ -66,6 +73,9 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     postSubjects = [...(editPost?.subjects || [])];
     showSubjects();
     state.editingPostId = editPost ? editPost.id : null;
+    audienceInput.value=editPost?.audience || 'everyone';
+    audienceInput.disabled=editPost?.audience==='peers';
+    describeAudience();
     document.getElementById('in-feed').value = editPost?.feed || state.tab;
     setComposerLabels();
     document.getElementById('post-feed-group').style.display = editPost ? 'none' : 'block';
@@ -93,14 +103,16 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     if (communityEnabled && !state.editingPostId && document.getElementById('in-feed').value!=='General' && !postSubjects.length)
       return toast('Choose a primary subject before publishing.');
     const btn = document.getElementById('btn-publish');
+    const audience=audienceInput.value;
+    if(!['everyone','peers'].includes(audience))return toast('Choose who can see this post.');
     btn.disabled = true;
 
     if (state.editingPostId) {
       const { error } = await supabase
         .from('posts')
-        .update(general?{title,body}:{ tag, title, body, ...(communityEnabled ? {subjects:postSubjects} : {}) })
+        .update(general?{title,body,audience}:{ tag, title, body, audience, ...(communityEnabled ? {subjects:postSubjects} : {}) })
         .eq('id', state.editingPostId)
-        .eq('author_id', state.user.id);
+        .eq('author_id', state.user.id).select('id').single();
       btn.disabled = false;
       if (error) return toast(error.message);
       document.getElementById('post-modal').classList.remove('open');
@@ -113,6 +125,7 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     const { error } = await supabase.from('posts').insert({
       ...(communityEnabled ? {subjects:general?[]:postSubjects} : {}),
       author_id: state.user.id,
+      audience,
       feed,
       tag,
       title,

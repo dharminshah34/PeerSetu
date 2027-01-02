@@ -107,6 +107,13 @@
         <option value="General">General (Milestones & Discussions)</option>
       </select>
     </div>
+    <div class="fg"><label for="in-audience">Who can see this?</label>
+      <select id="in-audience" aria-describedby="audience-help">
+        <option value="everyone">Everyone</option>
+        <option value="peers">Peers only</option>
+      </select>
+      <small class="muted-sm" id="audience-help"></small>
+    </div>
     <div class="fg"><label for="in-tag">Domain</label>
       <select id="in-tag" required></select>
       <input id="custom-domain" hidden maxlength="60" aria-label="New domain" placeholder="Enter a new domain">

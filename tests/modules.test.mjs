@@ -83,6 +83,15 @@ const hooks = registerHooks({
   }
 });
 const { state, options, profileFields } = await import('../src/core.mjs');
+test('sharing stops before opening a dialog for private or missing posts',async()=>{
+  const {createSharing}=await import('../src/share.mjs');
+  const previous=state.posts;
+  try {
+    state.posts=[{id:'private',audience:'peers'},{id:'unknown'}];
+    const sharing=createSharing({});
+    for(const id of ['private','unknown','missing'])sharing.sharePost(id);
+  } finally {state.posts=previous;}
+});
 const { initNavigation } = await import('../src/navigation.mjs');
 
 const {industryCode,industryLabel,suggestPeople} = await import('../src/people.mjs');
@@ -243,6 +252,7 @@ test('recent lists enforce distinct reactors, age, and weight only on ties', ()=
   few.post_replies=[{author_id:'extra'}];
   const list=[few,post('a',3,1),post('b',3,167,'Practical'),post('c',4,4),post('old',8,168)];
   assert.deepEqual(topPosts(list,now).map(p=>p.id),['c','b','a']);
+  assert.deepEqual(topPosts([{...post('private',10,1),audience:'peers'}],now),[]);
   assert.deepEqual(topPosts([post('x',3,47,'Supportive','General'),
     post('y',5,48,'Interesting','General')],now).map(p=>p.id),['x']);
 });

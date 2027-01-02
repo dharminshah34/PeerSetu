@@ -233,7 +233,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
     }
     document.getElementById('feed-options').hidden = !feedPosts.length;
     if (communityEnabled) {
-      const top = questions ? [] : topPosts(feedPosts);
+      const top = questions ? [] : topPosts(feedPosts.filter(p=>p.audience==='everyone'));
       if (!top.length && options.mode==='Trending') {
         options.mode='Discover';
         recordPage(true);
@@ -348,7 +348,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
                 <span>${esc(p.author?.full_name || 'Peer Member')}</span>
                 ${verifiedBadgeHTML(state.badges?.get(p.author_id))}
               </div>
-              <div class="author-meta">${displayHeadline(p.author,state.experiences) ? esc(displayHeadline(p.author,state.experiences))+' • ' : ''}${timeAgo(p.created_at)}</div>
+              <div class="author-meta">${displayHeadline(p.author,state.experiences) ? esc(displayHeadline(p.author,state.experiences))+' • ' : ''}${timeAgo(p.created_at)}${p.audience==='peers'?' • Peers only':''}</div>
             </div>
           </div>
           <div class="pills">
@@ -385,7 +385,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
           ${communityEnabled ? '' : `<button class="act ${upOn ? 'on' : ''}" data-action="upvote" data-id="${p.id}">▲ ${upvotes.length}</button>`}
           <button class="act" data-action="toggle-reply" data-id="${p.id}">💬 ${p.feed==='Q&A'?'Answer':'Reply'} (${replies.length})</button>
           <button class="act" data-action="bookmark" data-id="${esc(p.id)}" aria-pressed="${!!uid && p.savedBy===uid}">${uid && p.savedBy===uid?'Saved':'Save'}</button>
-          <button class="act" data-action="share" data-id="${p.id}">↗ Share</button>
+          ${p.audience==='everyone' ? `<button class="act" data-action="share" data-id="${p.id}">↗ Share</button>` : ''}
           ${changeQuestion && !isOwner && p!==linkedPost ? `<button class="act" data-hide-question="${esc(p.id)}">Not interested</button>` : ''}
           ${!isOwner ? `<button class="act" data-action="report" data-id="${esc(p.id)}">Report</button>` : ''}
           ${isOwner ? `

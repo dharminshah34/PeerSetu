@@ -4,7 +4,7 @@ import { postLink } from './links.mjs';
 
 export function createSharing({ requireAuth, getMessenger }) {
   function sharePost(id) {
-    if (!state.posts.some(p => String(p.id) === id)) return;
+    if (!state.posts.some(p => String(p.id) === id && p.audience==='everyone')) return;
     openShare(postLink(id), 'Post');
   }
 

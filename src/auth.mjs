@@ -40,8 +40,14 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
   };
 
   async function syncUser(session) {
-    if (state.user?.id !== session?.user?.id) document.getElementById('search-panel').close();
-    if (state.user?.id !== session?.user?.id) document.getElementById('my-connections')?.remove();
+    if (state.user?.id !== session?.user?.id) {
+      state.posts=[];
+      state.editingPostId=null;
+      document.getElementById('search-panel').close();
+      document.getElementById('post-modal').classList.remove('open');
+      for(const id of ['posts','profile-content','search-results'])document.getElementById(id).replaceChildren();
+      for(const id of ['in-title','in-body'])document.getElementById(id).value='';
+    }
     state.user = session?.user ?? null;
     await syncAdmin(state.user?.id);
     if (communityEnabled) restoreFeed();
