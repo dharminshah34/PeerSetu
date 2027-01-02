@@ -292,3 +292,23 @@ test('incoming requests exclude sent, unrelated and already accepted connections
   assert.deepEqual([...accepted],['e']);
   assert.deepEqual(incoming,[rows[0]]);
 });
+
+test('company library matches imported names without merging unrelated employers',async()=>{
+  const {companyLibrary,companyKey,groupRoles,companyPoints,industryCode}=await import('../src/people.mjs');
+  assert.equal(industryCode(undefined),null);
+  const names=['S. R. Batliboi & Co. LLP','SR Batliboi and Co LLP','S R Batliboi & Co LLP','S.R. Batliboi & Co. LLP'];
+  const roles=names.map((organization,i)=>({organization,role_title:['Assistant Manager','Executive','CSS','Intern'][i]}));
+  assert.equal(companyLibrary(roles).size,1);
+  assert.equal(groupRoles(roles)[0].roles.length,4);
+  assert.equal(companyKey('Example Private Limited'),companyKey('Example Pvt. Ltd.'));
+  assert.notEqual(companyKey('Example Services'),companyKey('Example Retail'));
+  assert.equal(companyPoints({name:names[0],current:true},{name:names[1],current:true}),10);
+});
+
+test('badges distinguish reviewed profiles from work email verification',async()=>{
+  const {verifiedBadgeHTML}=await import('../src/ui.mjs');
+  assert.equal(verifiedBadgeHTML(undefined),'');
+  assert.doesNotMatch(verifiedBadgeHTML({work_domain:'example.org'}),/gold-badge/);
+  assert.match(verifiedBadgeHTML({gold:true}),/gold-badge/);
+  assert.doesNotMatch(verifiedBadgeHTML({work_domain:'<script>'}),/<script>/);
+});

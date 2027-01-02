@@ -121,13 +121,29 @@
   </div>
 </div>
 
+<dialog class="modal" id="badge-editor" aria-labelledby="badge-title">
+<h3 id="badge-title">Apply for a verified profile</h3>
+<p>A gold check identifies a public figure or recognised professional reviewed by PeerSetu. Share an official page that identifies you. Only reviewers and you can see your application.</p>
+<form id="badge-form"><label for="badge-proof">Public evidence link</label>
+<input id="badge-proof" type="url" placeholder="https://" required maxlength="500" pattern="https://.+" />
+<p role="status"></p>
+<div class="modal-actions"><button type="button" class="btn-ghost" id="badge-close">Close</button><button class="btn">Apply</button></div></form>
+</dialog>
+<dialog class="modal" id="photo-editor" aria-labelledby="photo-heading">
+  <h3 id="photo-heading">Profile photo</h3>
+  <div id="photo-preview"></div>
+  <label for="ed-avatar-file">Choose a JPG, PNG or WebP up to 2 MB</label>
+  <input type="file" id="ed-avatar-file" accept="image/jpeg,image/png,image/webp">
+  <p role="status"></p>
+  <div class="modal-actions"><button id="remove-photo" class="act">Remove photo</button>
+  <button id="cancel-photo" class="btn-ghost">Cancel</button><button class="btn" id="save-photo">Save photo</button></div>
+</dialog>
+<datalist id="company-options"></datalist>
 <!-- Edit Profile Modal -->
 <div class="modal-bg" id="profile-edit-modal">
   <div class="modal">
     <h3>Edit Profile</h3>
     <div class="fg"><label for="ed-name">Full name</label><input id="ed-name" /></div>
-    <div class="fg"><label for="ed-avatar-file">Profile photo (up to 2 MB)</label><input type="file" id="ed-avatar-file" accept="image/*" />
-      <button type="button" id="remove-photo" class="act" hidden>Remove photo</button></div>
     <div class="fg"><label for="ed-headline">Professional headline</label><input id="ed-headline" placeholder="e.g., Senior Financial Accountant • Controllership" /></div>
     <div class="fg"><label for="ed-location">Location</label><input id="ed-location" placeholder="e.g., Mumbai, India" /></div>
     <div class="fg"><label for="ed-industry">Industry (public, optional)</label><input id="ed-industry" autocomplete="off" maxlength="60" placeholder="Search or type a new industry" /></div>
@@ -147,7 +163,7 @@
   <div class="modal">
     <h3>Add Experience</h3>
     <div class="fg"><label>Role / Title</label><input id="exp-title" placeholder="e.g., Senior Financial Accountant" /></div>
-    <div class="fg"><label>Organization</label><input id="exp-org" placeholder="e.g., Netflix" /></div>
+    <div class="fg"><label>Organization</label><input id="exp-org" list="company-options" placeholder="e.g., Netflix" /></div>
     <div class="fg"><label>Period</label><input id="exp-period" style="display:none;" /><div id="exp-period-picker-mount"></div></div>
     <div class="fg"><label>Key Highlights</label><textarea id="exp-summary" rows="3" placeholder="Controllership, audit, systems, or team scope..."></textarea></div>
     <div class="modal-actions">
@@ -164,10 +180,10 @@
     <p class="muted-sm" style="margin-bottom:12px;">Enter your work or professional email (e.g., <code>name@company.com</code> or <code>name@icai.org</code>) to display a verified domain badge on your profile and posts.</p>
     <div class="fg"><label>Work Email</label><input type="email" id="ver-email" placeholder="you@company.com" /></div>
     <div style="margin-bottom:12px;">
-      <button class="btn-ghost" id="btn-send-code">Generate 6-Digit Code</button>
+      <button class="btn-ghost" id="btn-send-code">Email me a code</button>
       <div id="ver-code-hint" class="code-box" style="display:none;"></div>
     </div>
-    <div class="fg"><label>6-Digit Verification Code</label><input id="ver-code" placeholder="Enter 6-digit code" maxlength="6" /></div>
+    <div class="fg"><label>6-Digit Verification Code</label><input id="ver-code" autocomplete="one-time-code" inputmode="numeric" placeholder="Enter 6-digit code" maxlength="6" /></div>
     <div class="modal-actions">
       <button class="btn-ghost" id="btn-close-verify">Close</button>
       <button class="btn" id="btn-confirm-code">Verify Domain</button>
@@ -185,7 +201,7 @@
       <button class="auth-tab" data-mode="signup">Create Account</button>
     </div>
 
-    <div id="auth-step-credentials">
+    <form id="auth-step-credentials" novalidate>
       <div id="signup-fields" style="display:none;">
         <div class="fg"><label for="auth-name">Full Name</label><input id="auth-name" placeholder="Enter your full name" /></div>
       </div>
@@ -194,13 +210,13 @@
       <small id="password-rule" hidden>At least 8 characters, including an uppercase letter and a special character.</small>
       <div class="fg" hidden><label for="signup-code">Email code</label><input id="signup-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits"></div>
       <button class="act" id="resend-code" type="button" hidden>Send another code</button>
-      <button class="act" id="forgot-password">Forgot password?</button>
+      <button class="act" id="forgot-password" type="button">Forgot password?</button>
       <p id="auth-status" role="status"></p>
       <div class="modal-actions">
-        <button class="btn-ghost" id="btn-close-auth">Cancel</button>
-        <button class="btn" id="btn-submit-auth">Continue</button>
+        <button class="btn-ghost" id="btn-close-auth" type="button">Cancel</button>
+        <button class="btn" id="btn-submit-auth" type="submit">Continue</button>
       </div>
-    </div>
+    </form>
 
     <section id="onboarding" hidden></section>
   </div>
@@ -228,6 +244,7 @@
   <h2 id="admin-title">Admin dashboard</h2>
   <nav aria-label="Review queues">
     <button class="act" data-queue="reports">Reported posts</button>
+    <button class="act" data-queue="badges">Verified profiles</button>
     <button class="act" data-queue="subjects">Subject suggestions</button>
   </nav>
   <p role="status"></p>

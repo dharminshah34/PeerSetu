@@ -431,3 +431,16 @@ body { padding-bottom:60px; }
   .role-history .exp-item > div:first-child {flex-wrap:wrap}
   #connection-requests .peer-open {flex-basis:100%}
 }
+
+#photo-editor,#badge-editor {margin:auto;border:0;color:var(--text);max-width:min(440px,94vw)}
+#photo-editor::backdrop,#badge-editor::backdrop {background:rgb(9 35 33 / 55%)}
+#photo-editor .modal-actions {flex-wrap:wrap}
+#photo-editor input,#badge-editor input {margin-block:12px}
+#badge-form {margin-top:18px}
+.photo-circle {width:112px;height:112px;border-radius:50%;display:grid;place-items:center;margin:16px auto;background:#dfefe9;font-size:2rem;font-weight:700;color:#075349}
+.gold-badge {display:inline-grid;place-items:center;border-radius:50%;background:#ffcb53;color:#533500;border:1px solid #c68c14;font:bold 14px/1 sans-serif;width:20px;height:20px;vertical-align:middle}
+.setup-company {padding:14px;border:1px solid var(--border);border-radius:14px;margin-block:16px}
+#onboarding .setup-company .cv-item {margin-bottom:12px}
+#onboarding .setup-error {display:block;color:#a22525;font-size:.85rem}
+#onboarding [aria-invalid=true] {border-color:#a22525}
+#admin-items p {overflow-wrap:anywhere}

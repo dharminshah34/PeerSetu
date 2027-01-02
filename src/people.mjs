@@ -11,7 +11,7 @@ export const industries = {
 };
 
 export const industryLabel = code => Object.hasOwn(industries,code)?industries[code]:code || '';
-export function industryCode(text) {
+export function industryCode(text = "") {
   const value=text.normalize('NFKC').trim().replace(/\s+/g,' ');
   if (!value) return null;
   if (value.length>60 || /[<>\p{Cc}]/u.test(value) || !/[\p{L}\p{N}]/u.test(value)) return false;
@@ -90,8 +90,22 @@ function employment(row) {
   return {name:row.organization, current:d.isPresent,
     from:month(d.fromYear,d.fromMonth),to:month(d.toYear,d.toMonth)};
 }
-function companyPoints(a,b) {
-  if (!norm(a.name) || norm(a.name)!==norm(b.name)) return 0;
+export function companyKey(name){
+  if(typeof name!=='string')return '';
+  return norm(name).normalize('NFKC').replace(/\./g,'').replace(/&/g,' and ')
+    .replace(/\bprivate\b/g,'pvt').replace(/\blimited\b/g,'ltd')
+    .replace(/\b([a-z])\s+(?=[a-z]\b)/g,'$1').replace(/[,\s]+/g,' ').trim();
+}
+export function companyLibrary(roles){
+  const names=new Map();
+  for(const {organization} of roles){
+    const key=companyKey(organization);
+    if(key && !names.has(key)) names.set(key,organization.trim());
+  }
+  return names;
+}
+export function companyPoints(a,b) {
+  if (!companyKey(a.name) || companyKey(a.name)!==companyKey(b.name)) return 0;
   if (a.current && b.current) return 10;
   if (a.current || b.current) return 6;
   if (!Number.isFinite(a.to) || !Number.isFinite(b.to)) return 0;
@@ -164,7 +178,7 @@ export function displayHeadline(profile, roles=[]) {
 export function groupRoles(sorted,now=new Date()){
   const companies=new Map();
   for(const role of sorted){
-    const key=norm(role.organization) || role.id;
+    const key=companyKey(role.organization) || role.id;
     if(!companies.has(key)) companies.set(key,{name:role.organization,roles:[],months:new Set(),complete:true});
     const company=companies.get(key);
     const {from,to,current}=employment(role);

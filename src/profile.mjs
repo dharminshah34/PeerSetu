@@ -11,38 +11,71 @@ import { profileLink } from './links.mjs';
 
 export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
   let publicTopics = [];
-  let pendingAvatarDataUrl = '';
-  let pendingAvatarFile = null;
-  let removePhoto=false;
-  const removeButton=document.getElementById('remove-photo');
-  const hasPhoto=()=>Boolean(state.profile?.avatar_url || localStorage.getItem('peersetu_avatar_'+state.user?.id));
-  removeButton.onclick=()=>{
-    removePhoto=!removePhoto;
-    document.getElementById('ed-avatar-file').value='';
-    pendingAvatarFile=null;
-    pendingAvatarDataUrl='';
-    removeButton.textContent=removePhoto?'Undo photo removal':'Remove photo';
-  };
-
-  async function uploadAvatarIfNeeded(userId) {
-    if (!pendingAvatarFile && !pendingAvatarDataUrl) return null;
-    if (pendingAvatarFile) {
-      const ext = (pendingAvatarFile.name.split('.').pop() || 'jpg').toLowerCase();
-      const path = `${userId}/avatar-${Date.now()}.${ext}`;
-      const { error } = await supabase.storage.from('avatars').upload(path, pendingAvatarFile, { upsert: true });
-      if (!error) {
-        const { data } = supabase.storage.from('avatars').getPublicUrl(path);
-        if (data?.publicUrl) {
-          localStorage.setItem(`peersetu_avatar_${userId}`, data.publicUrl);
-          return data.publicUrl;
-        }
-      }
-    }
-    if (pendingAvatarDataUrl) {
-      localStorage.setItem(`peersetu_avatar_${userId}`, pendingAvatarDataUrl);
-    }
-    return null;
+  const photo=document.getElementById('photo-editor');
+  const fileInput=document.getElementById('ed-avatar-file');
+  const preview=document.getElementById('photo-preview');
+  const remove=document.getElementById('remove-photo');
+  const save=document.getElementById('save-photo');
+  const notice=photo.querySelector('[role=status]');
+  let editing,removing;
+  function showPhoto(prof){
+    editing=prof;
+    removing=false;
+    fileInput.value='';
+    notice.textContent='';
+    remove.hidden=!(prof.avatar_url || localStorage.getItem('peersetu_avatar_'+prof.id));
+    remove.textContent='Remove photo';
+    preview.innerHTML=avatarHTML(prof,'photo-circle');
+    photo.showModal();
   }
+  document.getElementById('cancel-photo').onclick=()=>photo.close();
+  remove.onclick=()=>{
+    removing=!removing;
+    fileInput.value='';
+    notice.textContent='';
+    remove.textContent=removing?'Undo removal':'Remove photo';
+    preview.innerHTML=avatarHTML(removing?{full_name:editing.full_name}:editing,'photo-circle');
+  };
+  const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+  fileInput.onchange=async()=>{
+    const file=fileInput.files[0];
+    if(!file)return;
+    removing=false;
+    remove.textContent='Remove photo';
+    notice.textContent='';
+    preview.innerHTML=avatarHTML(editing,'photo-circle');
+    if(!Object.hasOwn(types,file.type)||file.size>2097152){
+      fileInput.value='';
+      notice.textContent='Choose a JPG, PNG or WebP up to 2 MB.';
+      return;
+    }
+    const url=await fileToDataUrl(file);
+    if(fileInput.files[0]===file)preview.innerHTML=avatarHTML({avatar_url:url},'photo-circle');
+  };
+  photo.oncancel=e=>{if(save.disabled)e.preventDefault();};
+  save.onclick=async()=>{
+    const id=editing.id,file=fileInput.files[0];
+    if(state.user?.id!==id)return;
+    if(!file&&!removing)return notice.textContent='Choose a photo first.';
+    save.disabled=remove.disabled=fileInput.disabled=document.getElementById('cancel-photo').disabled=true;
+    notice.textContent='Saving…';
+    try{
+      let avatar_url=null;
+      if(file){
+        const path=id+'/avatar-'+Date.now()+'.'+types[file.type];
+        const bucket=supabase.storage.from('avatars');
+        const {error}=await bucket.upload(path,file);
+        if(error)throw error;
+        avatar_url=bucket.getPublicUrl(path).data.publicUrl;
+      }
+      const {error}=await supabase.from('profiles').update({avatar_url}).eq('id',id).select('id').single();
+      if(error)throw error;
+      localStorage.removeItem('peersetu_avatar_'+id);
+      photo.close();
+      await loadData();
+    }catch{notice.textContent='Could not save your photo. Please try again.';}
+    finally{save.disabled=remove.disabled=fileInput.disabled=document.getElementById('cancel-photo').disabled=false;}
+  };
 
   function renderProfilePage() {
     const targetId = state.profileUserId || state.user?.id;
@@ -103,7 +136,8 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
   <button class="btn-ghost btn-sm" id="share-profile">Share profile</button>
 ${isSelf ? `
   <button class="btn-ghost btn-sm" id="resume-setup">Profile setup & CV</button>
-  <button class="btn-ghost btn-sm" id="btn-open-verify">${prof.verified_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
+  ${state.badges?.get(prof.id)?.gold?'':'<button class="btn-ghost btn-sm" id="apply-badge">Apply for gold badge</button>'}
+  <button class="btn-ghost btn-sm" id="btn-open-verify">${state.badges?.get(prof.id)?.work_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
   <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : `
   <span id="profile-net-actions" data-target-id="${esc(prof.id)}" data-target-name="${esc(prof.full_name || 'Member')}" style="display:inline-flex;gap:6px;align-items:center;">
     <button class="btn btn-sm" id="btn-connect-user" disabled>Loading...</button>
@@ -115,7 +149,7 @@ ${isSelf ? `
         </div>
         <div class="profile-name">
           <span>${esc(prof.full_name)}</span>
-          ${verifiedBadgeHTML(prof.verified_domain)}
+          ${verifiedBadgeHTML(state.badges?.get(prof.id))}
         </div>
         ${headline ? `<div class="profile-headline">${esc(headline)}</div>` : ''}
         <div class="profile-meta">
@@ -258,11 +292,6 @@ ${isSelf ? `
     }
    if (isSelf) {
       document.getElementById('btn-open-edit-profile').onclick = () => {
-        removePhoto=false;
-        removeButton.hidden=!hasPhoto();
-        removeButton.textContent='Remove photo';
-        pendingAvatarFile = null;
-        pendingAvatarDataUrl = '';
         document.getElementById('ed-name').value = prof.full_name || '';
         document.getElementById('ed-headline').value = displayHeadline(prof);
         document.getElementById('ed-location').value = prof.location || '';
@@ -273,8 +302,6 @@ ${isSelf ? `
         industry.value=industryLabel(prof.industry_code);
         publicTopics = [...(prof.public_subjects || [])];
         pickSubjects('ed-subjects',publicTopics,'Public topics (optional, up to 5)');
-        const photoInput = document.getElementById('ed-avatar-file');
-        if (photoInput) photoInput.value = '';
         document.getElementById('profile-edit-modal').classList.add('open');
       };
   }
@@ -284,7 +311,7 @@ ${isSelf ? `
         avatarWrap.setAttribute('role','button');
         avatarWrap.tabIndex=0;
         avatarWrap.setAttribute('aria-label','Edit profile photo');
-        avatarWrap.onclick=()=>document.getElementById('btn-open-edit-profile').click();
+        avatarWrap.onclick=()=>showPhoto(prof);
         avatarWrap.onkeydown=e=>{
           if (e.key==='Enter' || e.key===' ') { e.preventDefault(); avatarWrap.click(); }
         };
@@ -313,19 +340,24 @@ ${isSelf ? `
       document.getElementById('exp-modal').classList.add('open');
     });
 
-    if (isSelf) {
-      bindClick('resume-setup', reopenSetup);
-      bindClick('remove-photo', async () => {
-        if (state.user?.id!==prof.id || !confirm('Remove your profile photo and show initials instead?')) return;
-        const {error}=await supabase.from('profiles').update({avatar_url:null}).eq('id',prof.id).select('id').single();
-        if (error) return toast('Could not remove your photo.');
-        localStorage.removeItem('peersetu_avatar_'+prof.id);
-        pendingAvatarFile=null;
-        pendingAvatarDataUrl='';
-        await loadData();
-      });
-    }
-
+    bindClick('apply-badge',()=>{
+      const dialog=document.getElementById('badge-editor'),form=document.getElementById('badge-form');
+      const status=form.querySelector('[role=status]');
+      form.reset();
+      status.textContent='';
+      dialog.showModal();
+      document.getElementById('badge-close').onclick=()=>dialog.close();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const evidence=document.getElementById('badge-proof').value.trim();
+        if(!/^https:\/\//.test(evidence) || state.user?.id!==prof.id)return;
+        const button=form.querySelector('.btn');
+        button.disabled=true;
+        const {error}=await supabase.from('badge_applications').insert({member_id:prof.id,evidence});
+        button.disabled=false;
+        status.textContent=!error?'Application sent for review.':error.code==='23505'?'You already have an active application.':'Could not submit your application. Please try again later.';
+      };
+    });
     bindClick('btn-open-verify', () => {
       document.getElementById('ver-email').value = '';
       document.getElementById('ver-code').value = '';
@@ -436,17 +468,6 @@ ${isSelf ? `
   }
 
   // Profile Edit, Photo Upload, Experience, CV & Domain Verification Events
-  document.getElementById('ed-avatar-file')?.addEventListener('change', async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return toast('Photo must be under 2 MB.');
-    removePhoto=false;
-    removeButton.textContent='Remove photo';
-    pendingAvatarFile = file;
-    const preview = await fileToDataUrl(file);
-    if (file===pendingAvatarFile) pendingAvatarDataUrl=preview;
-  });
-
   document.getElementById('btn-close-profile-edit').onclick = () => document.getElementById('profile-edit-modal').classList.remove('open');
   document.getElementById('btn-save-profile').onclick = async () => {
     if (!requireAuth()) return;
@@ -454,7 +475,7 @@ ${isSelf ? `
     if (!full_name) return toast('Name cannot be empty.');
     const industry_code=industryCode(document.getElementById('ed-industry').value);
     if (industry_code===false) return toast('Enter a valid industry up to 60 characters.');
-    const avatarUrl = await uploadAvatarIfNeeded(state.user.id);
+
     const updatePayload = {
       full_name,
       avatar_initials: initialsFrom(full_name),
@@ -465,23 +486,8 @@ ${isSelf ? `
       credentials: document.getElementById('ed-credentials').value.trim(),
       about: limitWords(document.getElementById('ed-about').value.trim(), 50),
     };
-    if (removePhoto) updatePayload.avatar_url=null;
-    else if (avatarUrl) updatePayload.avatar_url = avatarUrl;
-
-    const { error } = await supabase
-      .from('profiles')
-      .update(updatePayload)
-      .eq('id', state.user.id);
-    if (error && avatarUrl) {
-      delete updatePayload.avatar_url;
-      const retry = await supabase.from('profiles').update(updatePayload).eq('id', state.user.id);
-      if (retry.error) return toast(retry.error.message);
-    } else if (error) {
-      return toast(error.message);
-    }
-    if (removePhoto) localStorage.removeItem('peersetu_avatar_'+state.user.id);
-    pendingAvatarFile = null;
-    pendingAvatarDataUrl = '';
+    const {error}=await supabase.from('profiles').update(updatePayload).eq('id',state.user.id);
+    if(error)return toast(error.message);
     document.getElementById('profile-edit-modal').classList.remove('open');
     toast('Profile saved.');
     await loadData();
@@ -524,27 +530,34 @@ ${isSelf ? `
   };
 
   document.getElementById('btn-close-verify').onclick = () => document.getElementById('verify-modal').classList.remove('open');
-  document.getElementById('btn-send-code').onclick = async () => {
-    if (!requireAuth()) return;
-    const email = document.getElementById('ver-email').value.trim();
-    if (!email.includes('@')) return toast('Enter a valid work email.');
-    const { data, error } = await supabase.rpc('request_work_verification', { p_work_email: email });
-    if (error) return toast(error.message);
-    const hint = document.getElementById('ver-code-hint');
-    hint.textContent = `Verification code generated: ${data} (enter below within 20 minutes)`;
-    hint.style.display = 'block';
-    document.getElementById('ver-code').value = data;
-  };
-  document.getElementById('btn-confirm-code').onclick = async () => {
-    if (!requireAuth()) return;
-    const code = document.getElementById('ver-code').value.trim();
-    const { data: domain, error } = await supabase.rpc('confirm_work_verification', { p_code: code });
-    if (error) return toast(error.message);
-    document.getElementById('verify-modal').classList.remove('open');
-    toast(`Domain @${domain} verified!`);
-    await loadData();
-  };
-
+  const send=document.getElementById('btn-send-code'),confirmCode=document.getElementById('btn-confirm-code');
+  const email=document.getElementById('ver-email'),code=document.getElementById('ver-code'),hint=document.getElementById('ver-code-hint');
+  email.oninput=()=>{code.value='';hint.style.display='none';};
+  async function workEmail(sending){
+    if(!requireAuth())return;
+    hint.style.display='block';
+    if(!email.value.trim()||!email.checkValidity())return hint.textContent='Enter a valid work email.';
+    const body={email:email.value.trim()};
+    if(sending)code.value='';
+    else body.code=code.value.trim();
+    send.disabled=confirmCode.disabled=email.disabled=true;
+    hint.textContent=sending?'Sending…':'Checking…';
+    try{
+      const {data,error}=await supabase.functions.invoke('work-email',{body});
+      if(error)throw error;
+      hint.textContent=data.message;
+      if(data.ok && sending)code.focus();
+      if(data.ok && !sending){
+        code.value='';
+        document.getElementById('verify-modal').classList.remove('open');
+        toast(data.message);
+        await loadData();
+      }
+    }catch{hint.textContent='Work email verification is currently unavailable.';}
+    finally{send.disabled=confirmCode.disabled=email.disabled=false;}
+  }
+  send.onclick=()=>workEmail(true);
+  confirmCode.onclick=()=>workEmail(false);
 
   return { renderProfilePage };
 }

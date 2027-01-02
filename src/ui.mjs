@@ -37,9 +37,9 @@ function weekStartISO() {
   return monday.toISOString();
 }
 
-function verifiedBadgeHTML(domain) {
-  if (!domain) return '';
-  return `<span class="verified-badge" title="Verified domain: ${esc(domain)}">✓ ${esc(domain)}</span>`;
+function verifiedBadgeHTML(badge) {
+  const gold=badge?.gold?'<span class="gold-badge" role="img" aria-label="Verified profile" title="Profile verified by PeerSetu">✓</span>':'';
+  return gold+(badge?.work_domain?'<span class="verified-badge" title="Email domain verified">✓ '+esc(badge.work_domain)+'</span>':'');
 }
 
 function avatarHTML(prof, sizeClass = 'avatar') {

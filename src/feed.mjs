@@ -346,7 +346,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
             <div>
               <div class="author-name">
                 <span>${esc(p.author?.full_name || 'Peer Member')}</span>
-                ${verifiedBadgeHTML(p.author?.verified_domain)}
+                ${verifiedBadgeHTML(state.badges?.get(p.author_id))}
               </div>
               <div class="author-meta">${displayHeadline(p.author,state.experiences) ? esc(displayHeadline(p.author,state.experiences))+' • ' : ''}${timeAgo(p.created_at)}</div>
             </div>
@@ -368,7 +368,7 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
             ${replies.map(r => `
               <div class="reply-item">
                 <div class="reply-hdr">
-                  <span><strong>${esc(r.author?.full_name || 'Peer')}</strong> ${verifiedBadgeHTML(r.author?.verified_domain)} • ${timeAgo(r.created_at)}</span>
+                  <span><strong>${esc(r.author?.full_name || 'Peer')}</strong> ${verifiedBadgeHTML(state.badges?.get(r.author_id))} • ${timeAgo(r.created_at)}</span>
                   ${uid && r.author_id === uid ? `<button class="link-del" data-action="del-reply" data-id="${r.id}">Delete</button>` : ''}
                 </div>
                 <div>${esc(r.body)}</div>

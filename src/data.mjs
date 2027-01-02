@@ -1,3 +1,4 @@
+import {companyLibrary} from './people.mjs';
 import { toast, weekStartISO } from './ui.mjs';
 import { state, supabase, communityEnabled, DESC, profileFields } from './core.mjs';
 import { loadPeers } from './preferences.mjs';
@@ -5,7 +6,7 @@ import { loadPeers } from './preferences.mjs';
 export function createDataLoader({ updateAuthUI, render }) {
   async function loadData() {
     const ownerId = state.user?.id;
-    const [postsRes, profilesRes, expRes, eduRes, participation, controls] = await Promise.all([
+    const [postsRes, profilesRes, expRes, eduRes, participation, controls, badges] = await Promise.all([
       supabase
         .from('posts')
         .select(`
@@ -28,6 +29,7 @@ export function createDataLoader({ updateAuthUI, render }) {
         .order('created_at', { ascending: false }) : { data: [] },
       ownerId ? supabase.from('discover_participation').select('post_id,participants') : { data: [] },
       ownerId ? supabase.from('member_controls').select('target_id,kind,label').eq('owner_id',ownerId) : {data:[]},
+      supabase.from('profile_badges').select('member_id,gold,work_domain'),
       communityEnabled && loadPeers(ownerId)
     ]);
     if (ownerId !== state.user?.id) return;
@@ -37,6 +39,7 @@ export function createDataLoader({ updateAuthUI, render }) {
       return;
     }
 
+    state.badges=new Map((badges.data||[]).map(b=>[b.member_id,b]));
     state.controls = controls.error ? null : controls.data || [];
     state.muted = new Set((state.controls || []).filter(c=>c.kind==='mute').map(c=>c.target_id));
     if (controls.error) toast('Could not load muted and blocked members. Refresh to try again.');
@@ -51,6 +54,8 @@ export function createDataLoader({ updateAuthUI, render }) {
     }
     state.experiences = expRes.data || [];
 
+    const library=document.getElementById('company-options');
+    library?.replaceChildren(...[...companyLibrary(state.experiences).values()].sort().map(name=>new Option(name,name)));
     state.educationError = Boolean(eduRes.error);
     state.educations = state.user ? (eduRes.data || []) : [];
 

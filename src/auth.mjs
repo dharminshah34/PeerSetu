@@ -217,7 +217,10 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
     document.getElementById('auth-modal').classList.remove('open');
     if (reset) await supabase.auth.signOut({scope:'local'});
   };
-  document.getElementById('btn-submit-auth').onclick = handleAuthSubmit;
+  document.getElementById('auth-step-credentials').onsubmit = event=>{
+    event.preventDefault();
+    if(!document.getElementById('btn-submit-auth').disabled) return handleAuthSubmit();
+  };
 
   return { requireAuth, updateAuthUI, openAuthModal, syncUser, reopenSetup:setup.reopen, resetPassword:()=>openAuthModal('reset') };
 }

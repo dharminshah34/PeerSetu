@@ -1,6 +1,6 @@
 import {state, options, supabase} from './core.mjs';
 import {esc, fileToBase64, toast} from './ui.mjs';
-import {industries,industryCode,industryLabel,fillIndustries} from './people.mjs';
+import {companyKey,companyLibrary,industries,industryCode,industryLabel,fillIndustries} from './people.mjs';
 import {subjects} from '../community.mjs?v=four';
 import {rememberFeed} from './preferences.mjs';
 import {buildPeriodPickerHTML,readPeriodFromElement,wirePresentToggles} from './dates.mjs';
@@ -159,7 +159,7 @@ export function createOnboarding({loadData,pickSubjects}) {
     const imported=Object.keys(data).length>0;
     const field=(name,label,value)=>`<label class="fg">${label}<input name="${name}" value="${esc(clean(value))}"></label>`;
     screen('Review your profile',`
-      <p class="muted-sm">All fields are optional. Check any suggestions before saving. Saved details appear on your public profile.</p>
+      <p class="muted-sm">You can skip this step. For each role, add a company, role and start year. Education needs a school and qualification. Saved details appear on your public profile.</p>
       <form id="setup-form">
       ${field('headline','Professional headline',existing.headline || suggested.headline)}
       <div class="fg"><label for="setup-industry">Industry</label><input id="setup-industry" autocomplete="off" maxlength="60" name="industry_code" placeholder="Search or type a new industry" value="${esc(industryLabel(existing.industry_code || suggested.industry || clean(p.industry)))}"></div>
@@ -176,21 +176,45 @@ export function createOnboarding({loadData,pickSubjects}) {
     fillIndustries(byId('setup-form').elements.industry_code,state.profilesMap);
     const form=byId('setup-form'),status=form.querySelector('[role=status]');
     form.querySelector('[data-back]').onclick=start;
-    function add(role,r={}) {
+    const library=companyLibrary(state.experiences);
+    function add(role,r={},group=null) {
+      if(role && !group){
+        const key=companyKey(clean(r.organization));
+        group=document.createElement('section');
+        group.className='setup-company';
+        group.innerHTML=field('organization','Company',library.get(key)||r.organization).replace('<input ','<input list="company-options" ')+
+          '<button class="act" type="button">+ Add role at this company</button>';
+        group.lastElementChild.onclick=()=>add(true,{},group);
+        byId('roles').append(group);
+      }
       const item=document.createElement('div');
       item.className='cv-item';
       item.dataset.table=role?'profile_experiences':'profile_educations';
       item.innerHTML=`<div class="cv-item-top">${role?'Experience':'Education'}<button type="button" class="link-del">Remove</button></div>
-        ${role?field('organization','Company',r.organization)+field('role_title','Role',r.role_title):
+        ${role?field('role_title','Role',r.role_title):
           field('institution','School or university',r.institution)+field('degree','Degree or qualification',r.degree)}
         ${buildPeriodPickerHTML('setup',clean(r.period),true).replace('Currently working here (Present)',role?'I currently work here':'I currently study here')}
         ${role?`<label class="fg">Responsibilities<textarea name="summary">${esc(clean(r.summary))}</textarea></label>`:''}`;
       wirePresentToggles(item,'setup');
-      item.querySelector('button').onclick=()=>item.remove();
-      byId(role?'roles':'schools').append(item);
+      item.querySelector('button').onclick=()=>{
+        item.remove();
+        if(group && !group.querySelector('[data-table]'))group.remove();
+      };
+      if(group)group.lastElementChild.before(item);
+      else byId('schools').append(item);
+      return group;
     }
     const fresh=(list,keys)=>r=>!list.some(x=>x.profile_id===owner && keys.every(k=>clean(x[k]).toLowerCase()===clean(r[k]).toLowerCase()));
-    rows(data.experiences).filter(fresh(state.experiences,['organization','role_title','period'])).forEach(r=>add(true,r));
+    const groups=new Map();
+    const signature=r=>JSON.stringify([companyKey(clean(r.organization)),clean(r.role_title).toLowerCase(),clean(r.period).toLowerCase().replace(/[–—-]/g,'-').replace(/\s/g,'')]);
+    const seen=new Set(state.experiences.filter(r=>r.profile_id===owner).map(signature));
+    for(const r of rows(data.experiences)){
+      const key=companyKey(clean(r.organization));
+      if(key && seen.has(signature(r)))continue;
+      seen.add(signature(r));
+      const group=add(true,r,groups.get(key));
+      if(key)groups.set(key,group);
+    }
     schools.filter(fresh(state.educations,['institution','degree'])).forEach(r=>add(false,r));
     byId('add-role').onclick=()=>add(true);
     byId('add-school').onclick=()=>add(false);
@@ -198,18 +222,39 @@ export function createOnboarding({loadData,pickSubjects}) {
       e.preventDefault();
       const uid=owner, request=version;
       if (uid!==state.user?.id || form.dataset.busy) return;
+      form.querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));
+      form.querySelectorAll('.setup-error').forEach(el=>el.remove());
+      const fail=(input,message)=>{
+        const note=document.createElement('small');
+        note.className='setup-error';
+        note.textContent=message;
+        input.setAttribute('aria-invalid','true');
+        input.after(note);
+        status.textContent=message;
+        input.focus();
+        input.scrollIntoView({block:'center'});
+      };
       const values=el=>Object.fromEntries([...el.querySelectorAll(':scope > label [name]')].map(i=>[i.name,i.value.trim()]));
       const profile=values(form);
-      profile.industry_code=industryCode(profile.industry_code);
-      if (profile.industry_code===false) return status.textContent='Enter a valid industry up to 60 characters.';
-      if (profile.about.split(/\s+/).length>50) return status.textContent='Please shorten About to 50 words.';
-      const entries=[...form.querySelectorAll('[data-table]')].map(el=>({el,row:{...values(el),period:readPeriodFromElement(el,'setup')}}))
-        .filter(x=>Object.values(x.row).some(Boolean));
-      for (const {row} of entries) {
-        if ('organization' in row && !(row.organization && row.role_title && row.period))
-          return status.textContent='Add company, role and dates, or remove the incomplete experience.';
-        if ('degree' in row && !(row.degree && row.institution))
-          return status.textContent='Add a school and qualification, or remove the incomplete education.';
+      const industry=form.elements.industry_code;
+      profile.industry_code=industryCode(industry.value);
+      if (profile.industry_code===false) return fail(industry,'Enter a valid industry up to 60 characters.');
+      if (profile.about.split(/\s+/).length>50) return fail(form.elements.about,'Please shorten About to 50 words.');
+      const entries=[];
+      for(const el of form.querySelectorAll('[data-table]')){
+        const row={...values(el),period:readPeriodFromElement(el,'setup')};
+        const company=el.closest('.setup-company')?.querySelector('[name=organization]');
+        if(company)row.organization=company.value.trim();
+        const started=el.querySelector('.setup-present')?.checked || [...el.querySelectorAll('select')].some(x=>x.value);
+        if(!started && !Object.values(row).some(Boolean))continue;
+        if(company && !row.organization)return fail(company,'Enter the company name.');
+        if(company && !row.role_title)return fail(el.querySelector('[name=role_title]'),'Enter a role or remove this entry.');
+        if(el.querySelector('.setup-to-month').value && !el.querySelector('.setup-to-year').value)
+          return fail(el.querySelector('.setup-to-year'),'Choose an end year.');
+        if((company || started) && !row.period)return fail(el.querySelector('.setup-from-year'),'Choose a start year.');
+        if(!company && !row.institution)return fail(el.querySelector('[name=institution]'),'Enter the school or university.');
+        if(!company && !row.degree)return fail(el.querySelector('[name=degree]'),'Enter the qualification.');
+        entries.push({el,row});
       }
       const evidence=[...Object.values(profile),...entries.flatMap(x=>Object.values(x.row))].join(' ');
       const update=Object.fromEntries(Object.entries(profile).filter(([key,value])=>value && value!==clean(existing[key])));
@@ -229,6 +274,7 @@ export function createOnboarding({loadData,pickSubjects}) {
           const {error}=await supabase.from(table).insert(batch.map(x=>({...x.row,profile_id:uid})));
           if (error) throw Error();
           batch.forEach(x=>x.el.remove());
+          if(table==='profile_experiences') form.querySelectorAll('.setup-company').forEach(g=>{if(!g.querySelector('[data-table]'))g.remove();});
         }
         if (version===request && uid===state.user?.id) {
           await loadData();

@@ -16,7 +16,7 @@ function form() {
   const init=Function('document','supabase','state','validPassword','createOnboarding','syncAdmin','location',source+';return initAuth')(
     document,{auth},{},validPassword,()=>({close(){},pending:id=>calls.push(['pending',id]),active:()=>false}),()=>new Promise(()=>{}),{origin:'https://example.org',pathname:'/'});
   const api=init({});
-  return {el,api,calls,submit:()=>el('btn-submit-auth').onclick()};
+  return {el,api,calls,submit:()=>el('auth-step-credentials').onsubmit({preventDefault(){}})};
 }
 
 test('registration requests a code and only starts setup after verification',async()=>{
