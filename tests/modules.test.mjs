@@ -104,7 +104,51 @@ test('industry values preserve known codes and allow custom labels',()=>{
 });
 const {educationRows,suggestions} = await import('../src/onboarding.mjs');
 const {importDocument} = await import('../src/import-document.mjs');
+const {initSearch}=await import('../src/search.mjs');
+const {supabase:searchClient}=await import('../src/core.mjs');
 hooks.deregister();
+
+test('blocked results require a name search and offer only confirmed unblock',async t=>{
+  const previous={...state};
+  const elements={};
+  const old={document:globalThis.document,confirm:globalThis.confirm,location:globalThis.location};
+  t.after(()=>{
+    Object.assign(state,previous);
+    for(const [key,value] of Object.entries(old)) {
+      if(value===undefined) delete globalThis[key]; else globalThis[key]=value;
+    }
+    delete searchClient.from;
+    delete searchClient.rpc;
+  });
+  globalThis.document={getElementById:id=>elements[id]??={showModal(){this.open=true;},focus(){}}};
+  Object.assign(state,{user:{id:'a'},profilesMap:{},posts:[]});
+  let removed, refreshed=false;
+  globalThis.location={reload(){refreshed=true;}};
+  searchClient.rpc=async()=>({data:[{target_id:'b',full_name:'Jo Rao',avatar_url:'photo'}]});
+  searchClient.from=table=>({
+    select(){return this;},or(){return {data:[]};},eq(){return {data:[]};},
+    delete(){assert.equal(table,'member_controls');return this;},
+    match(pair){removed=pair;return {};}
+  });
+  initSearch({});
+  await elements['search-launch'].onclick();
+  const results=elements['search-results'];
+  assert.doesNotMatch(results.innerHTML,/Jo Rao/);
+  elements['search-query'].value='rao';
+  elements['search-query'].oninput();
+  assert.match(results.innerHTML,/Jo Rao<small>You blocked this member/);
+  assert.match(results.innerHTML,/src="photo"/);
+  assert.deepEqual(results.innerHTML.match(/data-find="[^"]+"/g),['data-find="unblock"']);
+  const btn={dataset:{find:'unblock',key:'b'}};
+  const click=()=>results.onclick({target:{closest:()=>btn}});
+  globalThis.confirm=()=>false;
+  await click();
+  assert.equal(removed,undefined);
+  globalThis.confirm=()=>true;
+  await click();
+  assert.deepEqual(removed,{owner_id:'a',target_id:'b',kind:'block'});
+  assert.ok(refreshed);
+});
 
 test('CV review reads alternative education fields and missing education safely',()=>{
   assert.deepEqual(educationRows({profile:{education:[{university:'ABC',qualification:'BCom',start_year:2019,end_year:2022}]}}),

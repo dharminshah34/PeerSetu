@@ -2,6 +2,7 @@ import {displayHeadline,industryLabel} from './people.mjs';
 import { esc, avatarHTML } from './ui.mjs';
 import { searchSubjects } from '../community.mjs?v=four';
 import { communityEnabled, state, supabase, options } from './core.mjs';
+import { unblockMember } from './controls.mjs';
 
 export function initSearch({ visitPost, setView, requireAuth, getMessenger, refreshConnections, hydrateNetworkButtons, render }) {
   function mountSearch() {
@@ -12,9 +13,16 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
     const groups = communityEnabled ? ['All','People','Posts','Questions','Subjects'] : ['All','People','Posts'];
     const clean = s => String(s ?? '').normalize('NFKC').trim().toLowerCase();
     let group, uid, relations, following, version = 0, limit;
+    let blocked = new Map();
     const button = (action,id,label,disabled=false) =>
       `<button class="btn-ghost btn-sm" data-find="${action}" data-key="${esc(id)}" ${disabled?'disabled':''}>${esc(label)}</button>`;
     function person(p) {
+      if (blocked.has(p.id)) {
+        const {full_name,avatar_url}=blocked.get(p.id);
+        return `<div class="result-row">${avatarHTML({full_name,avatar_url})}
+          <span class="result-title">${esc(full_name || 'Member')}<small>You blocked this member</small></span>
+          ${button('unblock',p.id,'Unblock')}</div>`;
+      }
       const relation = relations?.get(p.id);
       const connected = relation==='accepted';
       const followed = following?.has(p.id);
@@ -30,8 +38,9 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
       const term = clean(query.value);
       const words = term.split(/\s+/);
       const matches = text => words.every(w=>clean(text).includes(w));
-      const people = Object.values(state.profilesMap).filter(p=>p.id!==uid &&
+      const people = Object.values(state.profilesMap).filter(p=>p.id!==uid && !blocked.has(p.id) &&
         matches([p.full_name,p.headline,p.location,p.credentials,industryLabel(p.industry_code)].join(' ')))
+        .concat(term ? [...blocked].filter(([,p])=>matches(p.full_name)).map(([id,p])=>({id,full_name:p.full_name})) : [])
         .sort((a,b)=>Number(clean(b.full_name).startsWith(term))-Number(clean(a.full_name).startsWith(term)));
       const subjects = new Set(state.posts.flatMap(p=>p.subjects||[]));
       const topics = searchSubjects(term).filter(s=>subjects.has(s));
@@ -56,6 +65,7 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
     document.getElementById('search-launch').onclick = async () => {
       const token = ++version;
       uid = state.user?.id;
+      blocked = new Map();
       relations = uid ? null : new Map();
       following = uid ? null : new Set();
       group='All'; limit=15; query.value='';
@@ -63,11 +73,13 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
       panel.showModal();
       query.focus();
       if (!uid) return;
-      const [friends, follows] = await Promise.all([
+      const [friends, follows, hidden] = await Promise.all([
         supabase.from('connections').select('requester_id,receiver_id,status').or(`requester_id.eq.${uid},receiver_id.eq.${uid}`),
-        supabase.from('follows').select('following_id').eq('follower_id',uid)
+        supabase.from('follows').select('following_id').eq('follower_id',uid),
+        supabase.rpc('my_blocked_search')
       ]);
       if (token!==version || !panel.open || uid!==state.user?.id) return;
+      if (!hidden.error) blocked=new Map(hidden.data.map(p=>[p.target_id,p]));
       if (!friends.error) {
         relations = new Map();
         for (const row of friends.data) {
@@ -78,6 +90,7 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
       }
       if (!follows.error) following = new Set(follows.data.map(x=>x.following_id));
       draw();
+      if (hidden.error) results.insertAdjacentHTML('afterbegin','<p>Blocked members are unavailable in search. Use Muted &amp; blocked on your profile.</p>');
       if (friends.error || follows.error) results.insertAdjacentHTML('afterbegin','<p>Some actions are unavailable. Reopen search to retry.</p>');
     };
     query.oninput = () => { limit=15; results.scrollTop=0; draw(); };
@@ -90,6 +103,12 @@ export function initSearch({ visitPost, setView, requireAuth, getMessenger, refr
       const btn = e.target.closest('[data-find]');
       if (!btn) return;
       const {find,key} = btn.dataset;
+      if (find==='unblock') {
+        if (btn.disabled || !blocked.has(key)) return;
+        btn.disabled=true;
+        try { return await unblockMember(uid,key); }
+        finally { btn.disabled=false; }
+      }
       if (find==='more') { limit=group==='All'?15:limit+15; group=key; return draw(); }
       if (find==='topic') { query.value=key; group='All'; limit=15; draw(); return; }
       if (find==='post') {

@@ -1,6 +1,20 @@
 import {state,supabase} from './core.mjs';
 import {esc,toast} from './ui.mjs';
 
+export async function unblockMember(owner,member) {
+  if (!owner || owner!==state.user?.id ||
+      !confirm('Unblock this member? Existing connections, follows and conversations will become available again.')) return;
+  try {
+    const {error}=await supabase.from('member_controls').delete()
+      .match({owner_id:owner,target_id:member,kind:'block'});
+    if (owner!==state.user?.id) return;
+    if (error) throw error;
+    location.reload();
+  } catch {
+    toast('Could not unblock this member. Please try again.');
+  }
+}
+
 export function mountControls(root,profile,reload) {
   const owner = state.user.id;
   const self = owner===profile.id;
@@ -25,8 +39,12 @@ export function mountControls(root,profile,reload) {
     if (!btn || owner!==state.user?.id || btn.disabled) return;
     const {member,kind,remove} = btn.dataset;
     const undo = remove==='true';
-    if (kind==='block' && !confirm(undo ?
-      'Unblock this member? Existing connections, follows and conversations will become available again.' :
+    if (kind==='block' && undo) {
+      btn.disabled=true;
+      try { return await unblockMember(owner,member); }
+      finally { btn.disabled=false; }
+    }
+    if (kind==='block' && !confirm(
       'Block this member? While signed in, you will no longer see each other’s profiles, posts or messages. Existing relationships are paused until unblocked. Public pages can still be viewed signed out.')) return;
     root.querySelectorAll('button').forEach(b=>b.disabled=true);
     try {

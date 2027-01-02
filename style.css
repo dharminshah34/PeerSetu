@@ -303,7 +303,8 @@ body { padding-bottom:60px; }
 #search-results h3 {font-size:14px; color:var(--muted);margin-top:14px}
 .result-row {border-bottom:1px solid var(--border); padding:0 0 10px}
 .result-title {background:none; border:0; text-align:left; color:var(--text); cursor:pointer; flex:1 1 190px; overflow-wrap:anywhere; font:600 15px system-ui}
-.result-title:hover {color:var(--blue); text-decoration:underline}
+button.result-title:hover {color:var(--blue); text-decoration:underline}
+span.result-title {cursor:default}
 .result-title small {display:block;color:var(--muted);font-weight:400}
 @media(max-width:1120px){#search-launch span{display:none}.nav{gap:6px}}
 @media(max-width:740px){#search-launch span{display:inline}#search-launch{order:2;width:100%}#search-panel{margin:2dvh auto;max-height:96dvh}}
