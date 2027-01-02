@@ -361,9 +361,6 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
                 ${p.feed!=='Q&A' ? '' : r.id===p.accepted_reply_id ? '<strong>✓ Accepted solution</strong>' :
                     isOwner && uid!==r.author_id && !p.accepted_reply_id ?
                       `<button class="read-alert" data-action="accept" data-id="${p.id}" data-answer="${r.id}">Accept solution</button>` : ''}
-                ${p.feed==='Q&A' && r.id===p.accepted_reply_id && isOwner && r.author_id!==uid &&
-                  options.network?.owner===uid && !options.network.excluded.has(r.author_id) && !options.peers.has(r.author_id)
-                  ? `<button class="read-alert" data-action="open-profile" data-uid="${esc(r.author_id)}">View profile to connect or follow</button>` : ''}
               </div>`).join('')}
           </div>` : ''}
 

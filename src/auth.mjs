@@ -44,6 +44,7 @@ export function initAuth({ syncInbox, getMessenger, loadData, setView, pickSubje
       state.posts=[];
       state.editingPostId=null;
       document.getElementById('search-panel').close();
+      document.getElementById('solution-connect')?.close();
       document.getElementById('post-modal').classList.remove('open');
       for(const id of ['posts','profile-content','search-results','interests','suggestions'])
         document.getElementById(id)?.replaceChildren();

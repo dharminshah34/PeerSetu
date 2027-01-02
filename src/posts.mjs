@@ -1,5 +1,6 @@
 import {domainChoices,libraryName} from './catalog.mjs';
 import { toast } from './ui.mjs';
+import {offerConnection} from './solution-connect.mjs';
 import { domains, kinds } from '../community.mjs?v=four';
 import { state, communityEnabled, supabase, options } from './core.mjs';
 
@@ -249,11 +250,16 @@ export function initPosts({ subjectPicker, requireAuth, loadData, setView, share
     }
 
     if (communityEnabled && action==='accept') {
+      const owner=state.user.id;
+      btn.disabled=true;
       const {error} = await supabase.rpc('peersetu_accept_answer',{question_id:id,answer_id:btn.dataset.answer});
+      btn.disabled=false;
+      if(owner!==state.user?.id)return;
       if (error) return toast('Could not accept the answer. Refresh and try again.');
       options.filter = '';
       recordPage(true);
       await loadData();
+      await offerConnection(owner,id,btn.dataset.answer);
       return;
     }
 

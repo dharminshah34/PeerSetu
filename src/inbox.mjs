@@ -1,5 +1,6 @@
 import { avatarHTML, esc, timeAgo, toast } from './ui.mjs';
 import { supabase, state } from './core.mjs';
+import {connectAfterSolution} from './solution-connect.mjs';
 
 export function initInbox({ visitPost, loadData, refreshConnections, hydrateNetworkButtons, getMessenger, setView }) {
   // Notification inbox
@@ -100,6 +101,7 @@ export function initInbox({ visitPost, loadData, refreshConnections, hydrateNetw
     const labels = {
       reaction: 'reacted to your post.',
       reply: 'replied to your post.',
+      solution: 'accepted your answer.',
       follow: 'started following you.',
       connection_request: 'sent you a connection request.',
       connection_accepted: 'accepted your connection request.',
@@ -113,6 +115,7 @@ export function initInbox({ visitPost, loadData, refreshConnections, hydrateNetw
         ${labels[r.kind]}${r.post_id?'<small class="alert-title">'+esc(state.posts.find(post=>post.id===r.post_id)?.title || 'View post')+'</small>':''}</button>
       <div class="alert-meta">${timeAgo(r.created_at)}
         ${r.is_read ? '' : '<button class="read-alert" data-op="read">Mark as read</button>'}</div>
+      ${r.kind==='solution'?'<button class="btn btn-sm" data-op="solution-connect">Connect</button>':''}
       ${r.kind === 'connection_request' ? `<div class="alert-actions">
         <button class="btn btn-sm" data-op="accept">Accept</button>
         <button class="btn-ghost btn-sm" data-op="decline">Decline</button></div>` : ''}
@@ -145,6 +148,11 @@ export function initInbox({ visitPost, loadData, refreshConnections, hydrateNetw
     }
     const item = button.closest('[data-row]');
     const row = rows[item.dataset.row];
+    if (op==='solution-connect' && row.kind==='solution') {
+      button.disabled=true;
+      await connectAfterSolution(owner,row.post_id,row.actor_id);
+      return refreshAlerts();
+    }
     if (op === 'profile' || op === 'read') {
       if (!row.is_read) markRead(row);
       if (op === 'profile') {
