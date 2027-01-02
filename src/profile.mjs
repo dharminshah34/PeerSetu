@@ -4,9 +4,7 @@ import { supabase, state } from './core.mjs';
 import { buildPeriodPickerHTML, wirePresentToggles, readPeriodFromElement, parsePeriodString } from './dates.mjs';
 import {verifiedWork} from './ui.mjs';
 import { sortExperiencesByPeriod, limitWords } from './cv.mjs';
-import { reactionIcons } from './reactions.mjs';
 import { mountControls } from './controls.mjs';
-import {postBody} from './preview.mjs';
 import {displayHeadline,groupRoles,industryCode,industryLabel,fillIndustries,possibleDuplicate} from './people.mjs';
 import { profileLink } from './links.mjs';
 import {removeCompany} from './remove-company.mjs';
@@ -105,26 +103,21 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
     if (!isSelf && state.profileTab==='saved') state.profileTab='posts';
     const savedPosts = isSelf ? state.posts.filter(p=>p.savedBy===prof.id)
       .sort((a,b)=>Date.parse(b.post_bookmarks[0].saved_at)-Date.parse(a.post_bookmarks[0].saved_at)) : [];
-    let activityHTML = '';
-    if (state.profileTab === 'posts') {
-      activityHTML = userPosts.length
-        ? userPosts.map(p => `
-          <div class="exp-item">
-            <div class="exp-period">${esc(p.feed)}${p.feed==='General'?'':' • '+esc(p.tag)} • ${timeAgo(p.created_at)}${p.audience==='peers'?' • Accepted connections only':''}</div>
-            <div class="exp-role"><a style="color:inherit" href="#post-${esc(p.id)}">${esc(p.title)}</a></div>
-            ${postBody(p.body)}
-          </div>`).join('')
-        : `<div class="muted-sm">No posts published yet.</div>`;
-    } else {
-      const saved = state.profileTab==='saved';
-      const items = saved ? savedPosts : upvotedPosts;
-      activityHTML = items.length
-        ? items.map(p => `
-          <div class="exp-item">
-            <div class="exp-period">${esc(p.feed)} • ${esc(p.author?.full_name || 'Peer')}${p.audience==='peers'?' • Accepted connections only':''}</div>
-            <div class="exp-role"><a style="color:inherit" href="#post-${esc(p.id)}">${esc(p.title)}</a></div>
-          </div>`).join('')
-        : `<div class="muted-sm">${saved ? 'Use Save on a post to find it here later.' : 'No reactions yet.'}</div>`;
+    const ownPosts = state.profileTab==='posts';
+    const saved = state.profileTab==='saved';
+    const items = ownPosts ? userPosts : saved ? savedPosts : upvotedPosts;
+    const empty = ownPosts ? 'No posts published yet.' : saved ? 'Use Save on a post to find it here later.' : 'No reactions yet.';
+    const previewSize = 2;
+    function activityRow(p) {
+      const detail = ownPosts ? (p.feed==='General' ? '' : p.tag) : p.author?.full_name || 'Peer';
+      return `<a class="activity-row" href="#post-${esc(p.id)}">
+        <span class="activity-meta"><b>${esc(p.feed)}</b>
+          ${p.audience==='peers'?'<strong>Accepted connections only</strong>':''}
+          <span>${esc(detail || '')}</span><time>${timeAgo(p.created_at)}</time>
+        </span>
+        <strong class="activity-title">${esc(p.title)}</strong>
+        <span class="activity-excerpt">${esc((p.body || '').replace(/\s+/g,' ').trim().slice(0,300))}</span>
+      </a>`;
     }
 
     container.innerHTML = `
@@ -171,14 +164,15 @@ ${isSelf ? `
       </div>
     </div>
 
-    <div class="sec-card">
+    <div class="sec-card profile-activity">
       <div class="sec-hdr"><h3>Activity</h3></div>
       <div class="subtabs">
         <button class="subtab ${state.profileTab === 'posts' ? 'active' : ''}" data-ptab="posts">Posts (${userPosts.length})</button>
         ${isSelf ? `<button class="subtab ${state.profileTab==='saved'?'active':''}" data-ptab="saved">Saved Posts (${savedPosts.length})</button>` : ''}
         <button class="subtab ${state.profileTab === 'upvoted' ? 'active' : ''}" data-ptab="upvoted">Reacted to (${upvotedPosts.length})</button>
       </div>
-      <div>${activityHTML}</div>
+      <div id="activity-list">${items.length ? items.slice(0,previewSize).map(activityRow).join('') : '<div class="muted-sm">'+empty+'</div>'}</div>
+      ${items.length>previewSize ? '<button class="activity-toggle" aria-controls="activity-list" aria-expanded="false">More activity</button>' : ''}
     </div>
 
     ${state.user ? '<section id="my-connections" class="sec-card"></section>' : ''}
@@ -282,13 +276,17 @@ ${isSelf ? `
           const row = data[0];
           const supporters = Number(row.supporters);
           const solutions = Number(row.solutions);
+          if (!supporters && !solutions) return;
           const totals = ['Practical','Educational','Insightful'].map(kind=>{
             const count = Number(row[kind.toLowerCase()]);
-            return count ? `<span class="pill">${reactionIcons[kind]} ${kind} ${count}</span>` : '';
+            return count ? `<span>${kind} <b>${count}</b></span>` : '';
           }).join('');
-          summary.innerHTML = `<strong>Community recognition</strong>
-            ${supporters ? `<div>${supporters} unique supporter${supporters===1?'':'s'} on Technical posts</div>${totals}` : ''}
-            ${solutions ? `<div>${solutions} accepted solution${solutions===1?'':'s'} in Q&amp;A</div>` : ''}`;
+          summary.innerHTML = `<h3>Community recognition</h3>
+            <div class="recognition-stats">
+              ${supporters ? `<div><strong>${supporters}</strong><div>Unique supporter${supporters===1?'':'s'}<small>Technical posts</small></div></div>` : ''}
+              ${solutions ? `<div><strong>${solutions}</strong><div>Accepted solution${solutions===1?'':'s'}<small>Community Q&amp;A</small></div></div>` : ''}
+            </div>
+            ${supporters && totals ? '<div class="recognition-counts">'+totals+'</div>' : ''}`;
           summary.hidden = false;
         });
       const badges = container.querySelector('[data-solvers]');
@@ -455,6 +453,16 @@ ${isSelf ? `
       };
     }
 
+    const toggle = container.querySelector('.activity-toggle');
+    if (toggle) toggle.onclick = () => {
+      const list = container.querySelector('#activity-list');
+      const expand = toggle.getAttribute('aria-expanded')==='false';
+      list.innerHTML = (expand ? items : items.slice(0,previewSize)).map(activityRow).join('');
+      toggle.setAttribute('aria-expanded', String(expand));
+      toggle.textContent = expand ? 'Show less' : 'More activity';
+      if (expand) list.children[previewSize].focus({preventScroll:true});
+      else toggle.scrollIntoView({block:'nearest'});
+    };
     container.querySelectorAll('[data-ptab]').forEach(btn => {
       btn.onclick = () => { state.profileTab = btn.dataset.ptab; recordPage(); renderProfilePage(); };
     });
