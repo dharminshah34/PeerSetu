@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PeerSetu — Signal Over Noise</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2080%2054%22%20width%3D%2242%22%20height%3D%2232%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20aria-hidden%3D%22true%22%3E%3Cg%20fill%3D%22%23075549%22%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2210%22%20r%3D%227%22%2F%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%2210%22%20r%3D%227%22%2F%3E%3Cpath%20d%3D%22M0%2052V24L6%2019Q19%2023%2037%2014C29%2027%207%2024%204%2052Z%20M80%2052V24L74%2019Q61%2023%2043%2014C51%2027%2073%2024%2076%2052Z%22%2F%3E%3C%2Fg%3E%3Cpath%20fill%3D%22%23ffb342%22%20d%3D%22M40%203Q41%2010%2047%2011Q41%2012%2040%2019Q39%2012%2033%2011Q39%2010%2040%203%22%2F%3E%3C%2Fsvg%3E">
-  <link rel="stylesheet" href="style.css?v=signup2" />
+  <link rel="stylesheet" href="style.css?v=solution1" />
 </head>
 <body>
 <header>
@@ -128,9 +128,10 @@
   </div>
 </div>
 
-<dialog class="modal" id="solution-connect" aria-labelledby="solution-name">
+<dialog class="modal" id="solution-connect" aria-labelledby="solution-name" aria-describedby="solution-description">
+  <div class="solution-status"><span aria-hidden="true">✓</span> Answer accepted</div>
   <h3 id="solution-name"></h3>
-  <p>You accepted their answer. Would you like to stay in touch?</p>
+  <p id="solution-description">Send a connection request to stay in touch.</p>
   <form method="dialog" class="modal-actions">
     <button class="btn-ghost" autofocus>Not now</button>
     <button class="btn" type="button" data-send>Connect</button>

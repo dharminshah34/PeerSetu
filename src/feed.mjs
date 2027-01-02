@@ -353,13 +353,13 @@ export function createFeed({ requireAuth, recordPage, renderProfilePage, visitPo
           <div class="replies-box">
             ${replies.map(r => `
               <div class="reply-item">
+                ${p.feed==='Q&A' && r.id===p.accepted_reply_id ? '<div class="solution-status"><span aria-hidden="true">✓</span> Accepted solution</div>' : ''}
                 <div class="reply-hdr">
                   <span><strong>${esc(r.author?.full_name || 'Peer')}</strong> ${verifiedBadgeHTML(state.badges?.get(r.author_id))} • ${timeAgo(r.created_at)}</span>
                   ${uid && r.author_id === uid ? `<button class="link-del" data-action="del-reply" data-id="${r.id}">Delete</button>` : ''}
                 </div>
                 <div>${esc(r.body)}</div>
-                ${p.feed!=='Q&A' ? '' : r.id===p.accepted_reply_id ? '<strong>✓ Accepted solution</strong>' :
-                    isOwner && uid!==r.author_id && !p.accepted_reply_id ?
+                ${p.feed==='Q&A' && isOwner && uid!==r.author_id && !p.accepted_reply_id ?
                       `<button class="read-alert" data-action="accept" data-id="${p.id}" data-answer="${r.id}">Accept solution</button>` : ''}
               </div>`).join('')}
           </div>` : ''}

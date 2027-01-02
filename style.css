@@ -433,8 +433,18 @@ span.result-title {cursor:default}
   #connection-requests .peer-open {flex-basis:100%}
 }
 
-#photo-editor,#badge-editor {margin:auto;border:0;color:var(--text);max-width:min(440px,94vw)}
-#photo-editor::backdrop,#badge-editor::backdrop {background:rgb(9 35 33 / 55%)}
+#photo-editor,#badge-editor,#solution-connect {margin:auto;border:0;color:var(--text);max-width:min(440px,94vw)}
+#photo-editor::backdrop,#badge-editor::backdrop,#solution-connect::backdrop {background:rgb(9 35 33 / 55%)}
+#solution-connect {width:min(400px,calc(100vw - 32px));padding:24px;border-radius:18px;text-align:center}
+#solution-connect h3 {font:700 1.45rem/1.25 Georgia,serif;overflow-wrap:anywhere;margin:14px 0 8px}
+#solution-connect p {font-size:.94rem;color:var(--muted)}
+#solution-connect .modal-actions {display:grid;grid-template-columns:1fr 1fr;margin-top:22px;gap:12px}
+#solution-connect button {min-height:44px}
+.solution-status {display:inline-flex;align-items:center;gap:7px;color:var(--blue);font-size:.8rem;font-weight:700}
+.solution-status span {display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--blue);color:white}
+.reply-item:has(> .solution-status) {background:var(--blue-bg);border-left:3px solid var(--blue);padding:14px 16px;font-size:.94rem;overflow-wrap:anywhere}
+.reply-item > .solution-status {margin-bottom:8px}
+.reply-item > .solution-status + .reply-hdr + div {white-space:pre-wrap}
 #photo-editor .modal-actions {flex-wrap:wrap}
 #photo-editor input,#badge-editor input {margin-block:12px}
 #badge-form {margin-top:18px}
