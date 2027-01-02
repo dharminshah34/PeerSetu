@@ -91,7 +91,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
     const active = () => root.isConnected && state.user?.id === ownerId;
     root.innerHTML = `
     <div class="sec-hdr" ${chat ? 'hidden' : ''}>
-      <h3>Connections <span class="badge"></span></h3>
+      <h3>Peers <span class="badge"></span></h3>
       ${visiting ? '<button class="read-alert" data-mutual hidden></button>' : ''}
     </div>
     ${chat ? '' : visiting ? '<p class="muted-sm" data-access></p>' : '<div class="peer-privacy"></div>'}
@@ -111,7 +111,7 @@ export function createNetwork({ getMessenger, setView, openAuthModal, refreshAle
       panel.id = 'connection-list';
       while (header.nextElementSibling) panel.append(header.nextElementSibling);
       header.className = 'subtabs';
-      header.innerHTML = `<button class="subtab active" aria-controls="connection-list" aria-pressed="true">Connections </button>
+      header.innerHTML = `<button class="subtab active" aria-controls="connection-list" aria-pressed="true">Peers </button>
         <button class="subtab" aria-controls="connection-requests" aria-pressed="false">Requests <span class="badge"></span></button>
         <button class="subtab" aria-controls="member-settings" aria-pressed="false">Muted &amp; blocked</button>`;
       header.firstElementChild.append(total);

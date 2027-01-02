@@ -266,10 +266,11 @@ test('industry search includes custom entries and filters case-insensitively',as
   assert.deepEqual(industryMatches(profiles,'zzzz'),[]);
 });
 
-test('profile headlines ignore placeholders and only use that member’s current role',async()=>{
+test('cleared headlines and placeholders stay blank even with current roles',async()=>{
   const {displayHeadline}=await import('../src/people.mjs');
   const role={profile_id:'a',role_title:'Lead',organization:'Studio',period:'May 2020 - Present'};
-  assert.equal(displayHeadline({id:'a',headline:'Member • PeerSetu'},[role]),'Lead at Studio');
+  assert.equal(displayHeadline({id:'a',headline:'Member • PeerSetu'},[role]),'');
+  assert.equal(displayHeadline({id:'a',headline:''},[role]),'');
   assert.equal(displayHeadline({id:'b',headline:'PeerSetu Member'},[role]),'');
   assert.equal(displayHeadline({id:'a',headline:'Designer'},[role]),'Designer');
 });
@@ -303,6 +304,15 @@ test('company library matches imported names without merging unrelated employers
   assert.equal(companyKey('Example Private Limited'),companyKey('Example Pvt. Ltd.'));
   assert.notEqual(companyKey('Example Services'),companyKey('Example Retail'));
   assert.equal(companyPoints({name:names[0],current:true},{name:names[1],current:true}),10);
+});
+
+test('short employer names with matching dates prompt review without merging promotions',async()=>{
+  const {possibleDuplicate}=await import('../src/people.mjs');
+  const a={organization:'Studio',role_title:'Finance',period:'Aug 2022 – Present'};
+  const b={organization:'Studio Services India LLP, Mumbai',role_title:'Accountant',period:'Aug 2022 - Current'};
+  assert.ok(possibleDuplicate(a,b)&&possibleDuplicate(b,a));
+  assert.ok(!possibleDuplicate(a,{...b,period:'Aug 2021 - Present'}));
+  assert.ok(!possibleDuplicate(a,{...a,role_title:'Director'}));
 });
 
 test('badges distinguish reviewed profiles from work email verification',async()=>{

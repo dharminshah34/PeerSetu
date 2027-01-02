@@ -168,11 +168,22 @@ export function suggestPeople(state,options,hidden) {
   return results.sort((a,b)=>b.score-a.score || a.person.id.localeCompare(b.person.id)).slice(0,3);
 }
 
-export function displayHeadline(profile, roles=[]) {
+export function possibleDuplicate(a,b){
+  const dates=s=>String(s||'').toLowerCase().replace(/current|ongoing|till date|to date|now/g,'present')
+    .replace(/[–—-]/g,'-').replace(/\s/g,'');
+  const period=dates(a.period);
+  if(!/\d{4}/.test(period)||period!==dates(b.period))return false;
+  const x=companyKey(a.organization),y=companyKey(b.organization);
+  if(!x||!y)return false;
+  if(x===y)return norm(a.role_title||'')===norm(b.role_title||'');
+  const [short,long]=x.length<y.length?[x,y]:[y,x];
+  return short.length>=3 && long.startsWith(short+' ');
+}
+
+export function displayHeadline(profile) {
   const headline=(profile?.headline || '').trim();
   if(headline && !/^(?:peersetu[ ·•|\-]*member|member(?:[ ·•|\-]*peersetu)?)$/i.test(headline)) return headline;
-  const current=roles.find(r=>r.profile_id===profile?.id && employment(r).current);
-  return current ? [current.role_title,current.organization].filter(Boolean).join(' at ') : '';
+  return '';
 }
 
 export function groupRoles(sorted,now=new Date()){

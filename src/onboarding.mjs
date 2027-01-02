@@ -1,6 +1,6 @@
 import {state, options, supabase} from './core.mjs';
 import {esc, fileToBase64, toast} from './ui.mjs';
-import {companyKey,companyLibrary,industries,industryCode,industryLabel,fillIndustries} from './people.mjs';
+import {companyKey,companyLibrary,industries,industryCode,industryLabel,fillIndustries,possibleDuplicate} from './people.mjs';
 import {subjects} from '../community.mjs?v=four';
 import {rememberFeed} from './preferences.mjs';
 import {buildPeriodPickerHTML,readPeriodFromElement,wirePresentToggles} from './dates.mjs';
@@ -161,7 +161,7 @@ export function createOnboarding({loadData,pickSubjects}) {
     screen('Review your profile',`
       <p class="muted-sm">You can skip this step. For each role, add a company, role and start year. Education needs a school and qualification. Saved details appear on your public profile.</p>
       <form id="setup-form">
-      ${field('headline','Professional headline',existing.headline || suggested.headline)}
+      ${field('headline','Professional headline',existing.headline ?? suggested.headline)}
       <div class="fg"><label for="setup-industry">Industry</label><input id="setup-industry" autocomplete="off" maxlength="60" name="industry_code" placeholder="Search or type a new industry" value="${esc(industryLabel(existing.industry_code || suggested.industry || clean(p.industry)))}"></div>
       ${field('location','Location',existing.location || p.location)}${field('credentials','Qualifications',existing.credentials || p.credentials)}
       <label class="fg">About (up to 50 words)<textarea name="about">${esc(clean(existing.about || p.about))}</textarea></label>
@@ -207,13 +207,27 @@ export function createOnboarding({loadData,pickSubjects}) {
     const fresh=(list,keys)=>r=>!list.some(x=>x.profile_id===owner && keys.every(k=>clean(x[k]).toLowerCase()===clean(r[k]).toLowerCase()));
     const groups=new Map();
     const signature=r=>JSON.stringify([companyKey(clean(r.organization)),clean(r.role_title).toLowerCase(),clean(r.period).toLowerCase().replace(/[–—-]/g,'-').replace(/\s/g,'')]);
-    const seen=new Set(state.experiences.filter(r=>r.profile_id===owner).map(signature));
+    const saved=state.experiences.filter(r=>r.profile_id===owner);
+    const seen=new Set(saved.map(signature));
     for(const r of rows(data.experiences)){
       const key=companyKey(clean(r.organization));
       if(key && seen.has(signature(r)))continue;
       seen.add(signature(r));
-      const group=add(true,r,groups.get(key));
-      if(key)groups.set(key,group);
+      const insert=()=>{
+        const group=add(true,r,groups.get(key)?.isConnected?groups.get(key):null);
+        if(key)groups.set(key,group);
+      };
+      const match=saved.find(x=>possibleDuplicate(x,r));
+      if(!match){insert();continue;}
+      const warning=document.createElement('p');
+      warning.textContent=`Possible duplicate. Keeping ${match.role_title} at ${match.organization} (${match.period}). Skipping ${r.role_title} at ${r.organization}. `;
+      const keep=document.createElement('button');
+      keep.type='button';
+      keep.className='act';
+      keep.textContent='Add as a separate role';
+      keep.onclick=()=>{insert();warning.remove();};
+      warning.append(keep);
+      byId('roles').append(warning);
     }
     schools.filter(fresh(state.educations,['institution','degree'])).forEach(r=>add(false,r));
     byId('add-role').onclick=()=>add(true);

@@ -7,7 +7,7 @@ import { sortExperiencesByPeriod, limitWords } from './cv.mjs';
 import { reactionIcons } from './reactions.mjs';
 import { mountControls } from './controls.mjs';
 import {postBody} from './preview.mjs';
-import {displayHeadline,groupRoles,industryCode,industryLabel,fillIndustries} from './people.mjs';
+import {displayHeadline,groupRoles,industryCode,industryLabel,fillIndustries,possibleDuplicate} from './people.mjs';
 import { profileLink } from './links.mjs';
 
 export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mountConnections, openShare, loadData, saveQualification, recordPage, saveLocalEducations, hydrateNetworkButtons, requireAuth }) {
@@ -93,7 +93,7 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
     const upvotedPosts = state.posts.filter(p => (p.post_upvotes || []).some(v => v.user_id === prof.id) ||
       activeVotes(p).some(v=>v.user_id===prof.id));
     const exps = sortExperiencesByPeriod(state.experiences.filter(e => e.profile_id === prof.id));
-    const headline=displayHeadline(prof,exps);
+    const headline=displayHeadline(prof);
     const badge=state.badges?.get(prof.id);
     const verified=verifiedWork(badge);
     const jobs=exps.filter(e=>parsePeriodString(e.period).isPresent);
@@ -201,6 +201,7 @@ ${isSelf ? `
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
             <div>
               <div class="exp-role">${esc(e.role_title)}</div>
+              ${isSelf&&exps.some(x=>x.id!==e.id&&possibleDuplicate(x,e))?'<small>Possible duplicate · Compare both roles before removing one.</small>':''}
 
               <div class="exp-period">${esc(e.period)}${e.duration ? " · "+e.duration : ""}</div>
             </div>
