@@ -123,9 +123,10 @@
 
 <dialog class="modal" id="badge-editor" aria-labelledby="badge-title">
 <h3 id="badge-title">Apply for a verified profile</h3>
-<p>A gold check identifies a public figure or recognised professional reviewed by PeerSetu. Share an official page that identifies you. Only reviewers and you can see your application.</p>
-<form id="badge-form"><label for="badge-proof">Public evidence link</label>
-<input id="badge-proof" type="url" placeholder="https://" required maxlength="500" pattern="https://.+" />
+<p>PeerSetu reviews the identity and role of recognised professionals and public figures. Only you and reviewers can see your application.</p>
+<p id="badge-summary"></p>
+<form id="badge-form"><label for="badge-proof">Why are you applying for a gold badge?</label>
+<textarea id="badge-proof" required maxlength="500" rows="3" placeholder="Describe your professional contributions or public role."></textarea>
 <p role="status"></p>
 <div class="modal-actions"><button type="button" class="btn-ghost" id="badge-close">Close</button><button class="btn">Apply</button></div></form>
 </dialog>
@@ -177,7 +178,8 @@
 <div class="modal-bg" id="verify-modal">
   <div class="modal">
     <h3>Verify Work / Professional Domain</h3>
-    <p class="muted-sm" style="margin-bottom:12px;">Enter your work or professional email (e.g., <code>name@company.com</code> or <code>name@icai.org</code>) to display a verified domain badge on your profile and posts.</p>
+    <p class="muted-sm">We’ll send a private code to your work inbox. New company domains need review. Verification lasts 12 months or until you change your employment details.</p>
+    <div class="fg"><label for="ver-job">Current role</label><select id="ver-job"></select></div>
     <div class="fg"><label>Work Email</label><input type="email" id="ver-email" placeholder="you@company.com" /></div>
     <div style="margin-bottom:12px;">
       <button class="btn-ghost" id="btn-send-code">Email me a code</button>
@@ -245,6 +247,7 @@
   <nav aria-label="Review queues">
     <button class="act" data-queue="reports">Reported posts</button>
     <button class="act" data-queue="badges">Verified profiles</button>
+    <button class="act" data-queue="employers">Employer domains</button>
     <button class="act" data-queue="subjects">Subject suggestions</button>
   </nav>
   <p role="status"></p>

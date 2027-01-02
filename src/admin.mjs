@@ -1,5 +1,6 @@
 import { supabase, state } from './core.mjs';
 import { esc } from './ui.mjs';
+import {profilePath} from './links.mjs';
 import { subjects, syncSubjects } from '../community.mjs?v=four';
 
 let session = 0;
@@ -29,8 +30,33 @@ export async function syncAdmin(uid) {
     panel.querySelectorAll('[data-queue]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.queue===queue)));
     status.textContent = 'Loading...';
     list.replaceChildren();
+    if(queue==='employers'){
+      const {data,error}=await supabase.from('profile_badges').select('member_id,work_domain,employer').eq('work_state','pending').gt('expires_at',new Date().toISOString());
+      if(!current()||request!==version||!panel.open)return;
+      status.textContent=error?'Could not load requests.':data.length?'Check the official company domain independently. Approval applies to all matching employees.':'No new domains.';
+      for(const row of data||[]){
+        const card=document.createElement('article');
+        card.textContent=row.employer+' · '+row.work_domain+' ';
+        if(row.member_id===uid)card.append('Another reviewer must check this request.');
+        else for(const approve of [true,false]){
+          const action=document.createElement('button');
+          action.className='act';
+          action.textContent=approve?'Approve domain':'Decline request';
+          action.onclick=async()=>{
+            if(!current()||!confirm(action.textContent+' for '+row.employer+' · '+row.work_domain+'?'))return;
+            action.disabled=true;
+            const result=await supabase.rpc('review_employer',{person:row.member_id,domain_name:row.work_domain,company:row.employer,approve});
+            if(current()&&request===version&&panel.open)await show(queue,result.error?'Review failed. ':'Decision saved. ');
+          };
+          card.append(action);
+        }
+        list.append(card);
+      }
+      status.textContent=notice+status.textContent;
+      return;
+    }
     const {data,error}=badges?await supabase.from('badge_applications')
-      .select('id,member_id,evidence,status,submitted,profiles(full_name)').in('status',['pending','approved']).order('submitted')
+      .select('id,member_id,motivation,applicant,company,position_title,domain_name,status,submitted').in('status',['pending','approved']).order('submitted')
       :await supabase.rpc('review_queue',{queue});
     if (!current() || request!==version || !panel.open) return;
     if (error || !Array.isArray(data)) {
@@ -40,8 +66,8 @@ export async function syncAdmin(uid) {
     status.textContent = notice+(data.length?'':'Nothing waiting for review.');
     for (const row of data) {
       if(badges){
-        row.title=(row.profiles?.full_name||'Member')+' · '+row.status;
-        row.detail=row.evidence;
+        row.title=row.applicant+' · '+row.status;
+        row.detail=[row.position_title,row.company,row.domain_name,row.motivation].join(' · ');
       }
       const card = document.createElement('article');
       card.innerHTML = `<h3>${esc(row.title)}</h3><p>${esc(row.detail || '')}</p>
@@ -54,6 +80,13 @@ export async function syncAdmin(uid) {
         <input name="reason" aria-label="Reason" placeholder="Reason for decision" maxlength="500" required>
         <button class="btn">Save decision</button></form>`;
       const form = card.querySelector('form');
+      if(badges){
+        const link=document.createElement('a');
+        link.href=profilePath(row.member_id,row.applicant);
+        link.textContent='View profile';
+        link.onclick=()=>panel.close();
+        card.insertBefore(link,form);
+      }
       const {decision,target,reason} = form.elements;
       if(badges && row.member_id===uid)form.replaceWith('Another reviewer must review your application.');
       decision.onchange = ()=>{
@@ -65,6 +98,7 @@ export async function syncAdmin(uid) {
       form.onsubmit = async event=>{
         event.preventDefault();
         if (!current() || !reason.value.trim()) return;
+        if(badges&&decision.value==='approved'&&!confirm('Have you independently confirmed this person’s identity and position?'))return;
         if (decision.value==='actioned' && !confirm('Hide this post for all readers?')) return;
         const button = form.querySelector('button');
         button.disabled = true;

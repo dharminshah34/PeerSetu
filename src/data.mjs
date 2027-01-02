@@ -29,7 +29,7 @@ export function createDataLoader({ updateAuthUI, render }) {
         .order('created_at', { ascending: false }) : { data: [] },
       ownerId ? supabase.from('discover_participation').select('post_id,participants') : { data: [] },
       ownerId ? supabase.from('member_controls').select('target_id,kind,label').eq('owner_id',ownerId) : {data:[]},
-      supabase.from('profile_badges').select('member_id,gold,work_domain'),
+      supabase.from('profile_badges').select('member_id,gold,work_domain,work_state,employer,designation,expires_at'),
       communityEnabled && loadPeers(ownerId)
     ]);
     if (ownerId !== state.user?.id) return;

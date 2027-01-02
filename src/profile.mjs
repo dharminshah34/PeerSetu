@@ -1,7 +1,8 @@
 import { esc, timeAgo, avatarHTML, verifiedBadgeHTML, toast, fileToDataUrl, initialsFrom } from './ui.mjs';
 import { activeVotes } from '../community.mjs?v=four';
 import { supabase, state } from './core.mjs';
-import { buildPeriodPickerHTML, wirePresentToggles, readPeriodFromElement } from './dates.mjs';
+import { buildPeriodPickerHTML, wirePresentToggles, readPeriodFromElement, parsePeriodString } from './dates.mjs';
+import {verifiedWork} from './ui.mjs';
 import { sortExperiencesByPeriod, limitWords } from './cv.mjs';
 import { reactionIcons } from './reactions.mjs';
 import { mountControls } from './controls.mjs';
@@ -93,6 +94,9 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
       activeVotes(p).some(v=>v.user_id===prof.id));
     const exps = sortExperiencesByPeriod(state.experiences.filter(e => e.profile_id === prof.id));
     const headline=displayHeadline(prof,exps);
+    const badge=state.badges?.get(prof.id);
+    const verified=verifiedWork(badge);
+    const jobs=exps.filter(e=>parsePeriodString(e.period).isPresent);
     const edus = state.user ? state.educations.filter(e => e.profile_id === prof.id) : [];
     const drafts = isSelf ? loadLocalEducations(prof.id) : [];
 
@@ -136,8 +140,8 @@ export function initProfile({ reopenSetup, pickSubjects, loadLocalEducations, mo
   <button class="btn-ghost btn-sm" id="share-profile">Share profile</button>
 ${isSelf ? `
   <button class="btn-ghost btn-sm" id="resume-setup">Profile setup & CV</button>
-  ${state.badges?.get(prof.id)?.gold?'':'<button class="btn-ghost btn-sm" id="apply-badge">Apply for gold badge</button>'}
-  <button class="btn-ghost btn-sm" id="btn-open-verify">${state.badges?.get(prof.id)?.work_domain ? 'Update Work Domain' : 'Verify Work Domain'}</button>
+  ${verified&&!badge.gold?'<button class="btn-ghost btn-sm" id="apply-badge">Apply for gold badge</button>':''}
+  <button class="btn-ghost btn-sm" id="btn-open-verify">${verified?'Renew work verification':badge?.work_state==='pending'?'Employer review pending':badge?.work_state==='declined'?'Domain declined · Retry':'Verify work email for gold eligibility'}</button>
   <button class="btn btn-sm" id="btn-open-edit-profile">Edit Profile</button>` : `
   <span id="profile-net-actions" data-target-id="${esc(prof.id)}" data-target-name="${esc(prof.full_name || 'Member')}" style="display:inline-flex;gap:6px;align-items:center;">
     <button class="btn btn-sm" id="btn-connect-user" disabled>Loading...</button>
@@ -340,25 +344,45 @@ ${isSelf ? `
       document.getElementById('exp-modal').classList.add('open');
     });
 
-    bindClick('apply-badge',()=>{
+    bindClick('apply-badge',async()=>{
       const dialog=document.getElementById('badge-editor'),form=document.getElementById('badge-form');
       const status=form.querySelector('[role=status]');
       form.reset();
+      const button=form.querySelector('.btn'),reason=form.querySelector('textarea');
+      const summary=document.getElementById('badge-summary');
+      summary.textContent=[prof.full_name,badge.designation,badge.employer].join(' · ');
+      button.disabled=reason.disabled=true;
       status.textContent='';
       dialog.showModal();
       document.getElementById('badge-close').onclick=()=>dialog.close();
+      if(!prof.full_name?.trim()||!prof.avatar_url?.trim()){
+        status.textContent='Add your full name and profile photo before applying.';
+        return;
+      }
+      status.textContent='Checking application status…';
+      const {data,error:lookup}=await supabase.from('badge_applications').select('status').eq('member_id',prof.id).order('submitted',{ascending:false}).limit(1);
+      if(!dialog.open||state.user?.id!==prof.id)return;
+      const last=data?.[0]?.status;
+      if(lookup||last==='pending'||last==='approved'){
+        status.textContent=lookup?'Could not check status. Try again.':last==='pending'?'Your application is awaiting review.':'Approved. Refresh to see your badge.';
+        return;
+      }
+      status.textContent=last==='rejected'?'Previous application declined. You can apply again.':last==='revoked'?'Verification ended. You can apply again.':'';
+      button.disabled=reason.disabled=false;
       form.onsubmit=async event=>{
         event.preventDefault();
-        const evidence=document.getElementById('badge-proof').value.trim();
-        if(!/^https:\/\//.test(evidence) || state.user?.id!==prof.id)return;
-        const button=form.querySelector('.btn');
+        const motivation=reason.value.trim();
+        if(button.disabled||state.user?.id!==prof.id)return;
+        if(!motivation)return status.textContent='Enter a reason for applying.';
         button.disabled=true;
-        const {error}=await supabase.from('badge_applications').insert({member_id:prof.id,evidence});
-        button.disabled=false;
+        const {error}=await supabase.from('badge_applications').insert({member_id:prof.id,motivation});
+        button.disabled=reason.disabled=!error||error.code==='23505';
         status.textContent=!error?'Application sent for review.':error.code==='23505'?'You already have an active application.':'Could not submit your application. Please try again later.';
       };
     });
     bindClick('btn-open-verify', () => {
+      if(!jobs.length)return toast('Add a role in Experience and mark it as your current job first.');
+      document.getElementById('ver-job').replaceChildren(...jobs.map(j=>new Option(j.role_title+' · '+j.organization,j.id)));
       document.getElementById('ver-email').value = '';
       document.getElementById('ver-code').value = '';
       document.getElementById('ver-code-hint').style.display = 'none';
@@ -537,10 +561,11 @@ ${isSelf ? `
     if(!requireAuth())return;
     hint.style.display='block';
     if(!email.value.trim()||!email.checkValidity())return hint.textContent='Enter a valid work email.';
-    const body={email:email.value.trim()};
+    const job=document.getElementById('ver-job');
+    const body={email:email.value.trim(),job:job.value};
     if(sending)code.value='';
     else body.code=code.value.trim();
-    send.disabled=confirmCode.disabled=email.disabled=true;
+    job.disabled=send.disabled=confirmCode.disabled=email.disabled=true;
     hint.textContent=sending?'Sending…':'Checking…';
     try{
       const {data,error}=await supabase.functions.invoke('work-email',{body});
@@ -554,7 +579,7 @@ ${isSelf ? `
         await loadData();
       }
     }catch{hint.textContent='Work email verification is currently unavailable.';}
-    finally{send.disabled=confirmCode.disabled=email.disabled=false;}
+    finally{job.disabled=send.disabled=confirmCode.disabled=email.disabled=false;}
   }
   send.onclick=()=>workEmail(true);
   confirmCode.onclick=()=>workEmail(false);

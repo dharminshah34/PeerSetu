@@ -37,9 +37,13 @@ function weekStartISO() {
   return monday.toISOString();
 }
 
+export function verifiedWork(badge) {
+  return badge?.work_state==='verified' && !!badge.employer && Date.parse(badge.expires_at)>Date.now();
+}
 function verifiedBadgeHTML(badge) {
+  if(!verifiedWork(badge))return '';
   const gold=badge?.gold?'<span class="gold-badge" role="img" aria-label="Verified profile" title="Profile verified by PeerSetu">✓</span>':'';
-  return gold+(badge?.work_domain?'<span class="verified-badge" title="Email domain verified">✓ '+esc(badge.work_domain)+'</span>':'');
+  return gold+'<span class="verified-badge" title="Work email verified">✓ Verified at '+esc(badge.employer)+'</span>';
 }
 
 function avatarHTML(prof, sizeClass = 'avatar') {

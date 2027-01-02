@@ -309,6 +309,10 @@ test('badges distinguish reviewed profiles from work email verification',async()
   const {verifiedBadgeHTML}=await import('../src/ui.mjs');
   assert.equal(verifiedBadgeHTML(undefined),'');
   assert.doesNotMatch(verifiedBadgeHTML({work_domain:'example.org'}),/gold-badge/);
-  assert.match(verifiedBadgeHTML({gold:true}),/gold-badge/);
+  const b={gold:true,employer:'A & B',work_state:'verified',expires_at:'2099-01-01'};
+  assert.match(verifiedBadgeHTML(b),/gold-badge/);
+  assert.match(verifiedBadgeHTML(b),/Verified at A &amp; B/);
+  for(const invalid of [{gold:true},{...b,expires_at:'2020-01-01'},{...b,work_state:'pending'},{...b,work_state:'declined'}])
+    assert.equal(verifiedBadgeHTML(invalid),'');
   assert.doesNotMatch(verifiedBadgeHTML({work_domain:'<script>'}),/<script>/);
 });
